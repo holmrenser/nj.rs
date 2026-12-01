@@ -10,10 +10,7 @@ use crate::distance_matrix::DistanceResult;
 use crate::event::{LogLevel, NJEvent};
 use crate::models::{DistanceModel, RateHet};
 
-/// Builds a Rayon thread pool with `num_threads` workers.
-///
-/// When `num_threads` is `None`, Rayon uses its default (one thread per logical CPU).
-/// Returns `Err` if the pool cannot be constructed.
+/// A Rayon pool with `num_threads` workers (default: one per logical CPU).
 #[cfg(feature = "parallel")]
 pub(crate) fn build_thread_pool(num_threads: Option<usize>) -> Result<rayon::ThreadPool, String> {
     let mut builder = rayon::ThreadPoolBuilder::new();
@@ -97,12 +94,7 @@ fn saturation_message(names: &[String], capped: &[(usize, usize)], max_distance:
 
 /// Runs NJ with model `M` on alphabet `A` and returns an [`NJResult`].
 ///
-/// If `n_bootstrap_samples > 0`, generates that many bootstrap replicates,
-/// collects clade counts via [`bootstrap_clade_counts`], runs NJ on the
-/// original distances, and annotates the tree before serialising to Newick.
-/// When `include_distance_matrix` or `include_average_distance` is `true`,
-/// the corresponding values are captured from the distance matrix before NJ
-/// consumes it and included in the returned [`NJResult`].
+/// The distance matrix and mean distance are taken before NJ consumes the matrix.
 pub(crate) fn run_nj<A, D>(
     msa: MSA<A>,
     model: &D,
@@ -206,18 +198,9 @@ where
     })
 }
 
-/// Dispatches to a generic runner based on the runtime alphabet and substitution
-/// model, enforcing the model–alphabet compatibility table in a single place.
-///
-/// `$opts` is a [`ModelOptions`](crate::validate::ModelOptions): the `matrix` of the `Custom` model,
-/// the `gtr_rates` / `base_frequencies` of `Gtr` and the `kappa` of `Hky` and `F84`, each required for, and only
-/// for, its model. The models that need them are built here (`Gtr` and `F84` pool their base
-/// frequencies from the alignment unless given). `$pairs` is consumed to build the typed [`MSA`];
-/// `$run` is the generic runner (`run_nj`, `run_distance_matrix`, `run_average_distance`), called
-/// as `$run(msa, &model, args…)` with the model as a value (the stateless models through
-/// [`Static`](crate::models::Static)). Each runner returns `Result<_, String>`, mapped here to
-/// [`NJError::AlgorithmFailure`]; unsupported (alphabet, model) pairs yield
-/// [`NJError::IncompatibleModel`].
+/// Builds the typed [`MSA`] and the model value for a runtime (alphabet, model) pair and calls
+/// `$run(msa, &model, args…)`. The one place that decides which model fits which alphabet and
+/// which [`ModelOptions`](crate::validate::ModelOptions) each model takes.
 macro_rules! dispatch_run {
     ($alphabet:expr, $model:expr, $opts:expr, $pairs:expr, $run:ident ( $($arg:expr),* $(,)? )) => {{
         use $crate::config::SubstitutionModel as Sm;

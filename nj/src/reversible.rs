@@ -13,10 +13,8 @@
 //! P_ab(t) = Σ_m  R_am R_bm √(π_b/π_a) · e^{λ_m t}  =  Σ_m X_ab[m] · e^{λ_m t}
 //! ```
 //!
-//! The coefficients `X_ab[m]` are computed once per model; evaluating `P`, `P′` and `P″`
-//! for one entry is then three length-`K` dot products. Among-site rate variation only
-//! changes the factor `e^{λt}` (see `ReversibleModel::factors`), so it costs nothing
-//! extra per entry. Background and references: `docs/theory/distance-estimation.md`.
+//! The coefficients `X_ab[m]` are computed once per model, so `P`, `P′` and `P″` of an entry
+//! are three dot products; rate variation only changes the factors `e^{λt}`.
 
 use crate::models::RateHet;
 

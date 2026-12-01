@@ -1,22 +1,4 @@
-//! Command-line interface for the `nj` Neighbor-Joining tool.
-//!
-//! The CLI is gated behind the `cli` Cargo feature (which pulls in `clap`).
-//! Build with `cargo build --features cli` or `cargo install nj --features cli`.
-//!
-//! # Usage
-//!
-//! ```text
-//! nj [OPTIONS] [FASTA]
-//!
-//! Arguments:
-//!   [FASTA]  MSA FASTA file to process (reads from stdin if omitted)
-//!
-//! Options:
-//!   -b, --n-bootstrap-samples <N>    Number of bootstrap replicates [default: 100]
-//!   -m, --substitution-model <MODEL> Substitution model [default: p-diff]
-//!   -o, --output <FILE>              Write Newick output to file instead of stdout
-//!   -v, --verbose                    Print stage log messages to stderr
-//! ```
+//! The `nj` command-line tool (feature `cli`). Run `nj --help` for the options.
 
 #[cfg(feature = "cli")]
 mod cli {

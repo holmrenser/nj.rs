@@ -14,9 +14,7 @@ pub enum LogLevel {
 
 /// Events fired by the NJ algorithm and passed to the `on_event` callback.
 ///
-/// Use `#[serde(tag = "type")]` so each variant serialises as a tagged object,
-/// e.g. `{ "type": "BootstrapProgress", "completed": 5, "total": 100 }`.
-/// This makes it easy to dispatch on `event["type"]` in Python and JavaScript.
+/// Serialised with a `type` tag, e.g. `{"type": "BootstrapProgress", "completed": 5, "total": 100}`.
 #[derive(Clone, Debug, Serialize, ts_rs::TS)]
 #[ts(export, export_to = "../../wasm/types/lib_types.ts")]
 #[serde(tag = "type")]

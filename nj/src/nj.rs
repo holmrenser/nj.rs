@@ -1,13 +1,4 @@
-//! Core Neighbor-Joining algorithm implementation.
-//!
-//! The algorithm runs in three phases:
-//! 1. **Initialisation** ([`NJState::new`]) — build leaf nodes and precompute the row
-//!    sums of the distance matrix.
-//! 2. **Iteration** ([`NJState::run`]) — repeat `n-2` times: select the pair `(i, j)`
-//!    minimising the Q-criterion, join them into a new internal node, update the
-//!    distance matrix, and retire one slot.
-//! 3. **Final join** ([`NJState::final_join`]) — connect the two remaining nodes to
-//!    form the root, splitting the remaining distance equally.
+//! Neighbor-joining (Saitou & Nei 1987, with the Studier & Keppler 1988 criterion).
 //!
 //! # Layout
 //!
@@ -27,8 +18,7 @@
 //! * the incremental row-sum updates visit nodes in ascending original index, so the
 //!   floating-point rounding is the same as for a scan over original indices.
 //!
-//! The straightforward implementation is kept under `cfg(test)` in
-//! `nj_reference.rs`; the tests require bit-identical trees.
+//! The tests require bit-identical trees to the plain implementation in `nj_reference.rs`.
 
 use crate::{distance_matrix::DistMat, kernels, tree::TreeNode};
 

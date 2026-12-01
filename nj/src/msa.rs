@@ -1,9 +1,4 @@
-//! Multiple sequence alignment container and bootstrap resampling.
-//!
-//! [`MSA<A>`] stores sequences pre-encoded into typed symbol vectors so that
-//! model calculations never need to re-parse raw characters. The type parameter
-//! `A` binds the alphabet at compile time, ensuring model–alphabet compatibility
-//! is enforced without runtime branching inside the distance computation.
+//! Encoded multiple sequence alignments and bootstrap resampling.
 
 use crate::alphabet::AlphabetEncoding;
 use crate::distance_matrix::DistMat;
@@ -13,14 +8,7 @@ use std::collections::HashMap;
 
 /// A typed multiple sequence alignment (MSA).
 ///
-/// Sequences are stored as pre-encoded symbol vectors rather than raw strings,
-/// so model calculations never need to re-parse characters. All sequences must
-/// have the same length (ragged alignments are rejected at insertion time).
-///
-/// The type parameter `A` selects the alphabet; use `MSA::<DNA>` or
-/// `MSA::<Protein>`. Build an MSA from raw strings with [`push`](MSA::push),
-/// [`from_unnamed_sequences`](MSA::from_unnamed_sequences), or by collecting
-/// from an iterator of `(String, String)` tuples via the [`FromIterator`] impl.
+/// All sequences have the same length; [`push`](MSA::push) rejects a ragged one.
 pub struct MSA<A: AlphabetEncoding> {
     /// Sequence identifiers in insertion order.
     pub identifiers: Vec<String>,

@@ -1,22 +1,8 @@
-//! Alphabet definitions and encoding for DNA and protein sequences.
-//!
-//! Each alphabet is represented by a marker struct ([`DNA`], [`Protein`]) that
-//! implements [`AlphabetEncoding`]. The associated `Symbol` types are enums
-//! whose variants cover the standard characters plus a gap and an ambiguity
-//! symbol (`N` for DNA, `X` for protein). Unknown input bytes are silently
-//! mapped to the ambiguity symbol rather than panicking.
+//! DNA and protein alphabets. Unknown characters encode as `N` (DNA) or `X` (protein).
 
 use serde::{Deserialize, Serialize};
 
-/// Trait that defines a biological sequence alphabet and its byte encoding.
-///
-/// Implementations map raw bytes (as they appear in a FASTA file) to typed
-/// symbol values. Unknown or ambiguous characters are mapped to the alphabet's
-/// "wildcard" variant rather than producing an error.
-///
-/// The trait is generic so that [`crate::models::ModelCalculation`] and
-/// [`crate::msa::MSA`] can be parameterised over any alphabet without
-/// duplicating logic.
+/// A sequence alphabet and its byte encoding.
 pub trait AlphabetEncoding {
     /// Encoded symbol type. Implementors must be `#[repr(u8)]` (size 1, align 1)
     /// so that a `&[Self::Symbol]` can be reinterpreted as `&[u8]` by
@@ -54,11 +40,7 @@ pub trait AlphabetEncoding {
     }
 }
 
-/// A single nucleotide in the DNA alphabet.
-///
-/// `N` is used for unknown/ambiguous bases. `Gap` corresponds to the `-`
-/// character in aligned sequences. Any byte not matching `A/C/G/T/N/-`
-/// (case-insensitive) is mapped to `N`.
+/// A nucleotide; anything other than `ACGT-` (case-insensitive) is `N`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum DnaSymbol {
@@ -70,10 +52,7 @@ pub enum DnaSymbol {
     Gap = 5,
 }
 
-/// Marker struct for the DNA alphabet.
-///
-/// Pass this as the type parameter `A` when working with nucleotide sequences,
-/// e.g. `MSA::<DNA>` or `pairwise_distance::<JukesCantor, DNA>`.
+/// The DNA alphabet.
 pub struct DNA;
 
 impl AlphabetEncoding for DNA {
@@ -108,11 +87,7 @@ impl AlphabetEncoding for DNA {
     }
 }
 
-/// A single amino acid in the protein alphabet.
-///
-/// Covers the 20 standard amino acids plus `X` (unknown/ambiguous) and `Gap`
-/// (the `-` alignment character). Encoding is case-insensitive; any byte that
-/// does not match a known amino acid letter is mapped to `X`.
+/// An amino acid; anything other than the 20 standard letters or `-` (case-insensitive) is `X`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum ProteinSymbol {
@@ -140,10 +115,7 @@ pub enum ProteinSymbol {
     Gap = 21,
 }
 
-/// Marker struct for the protein alphabet.
-///
-/// Pass this as the type parameter `A` when working with amino acid sequences,
-/// e.g. `MSA::<Protein>` or `pairwise_distance::<Poisson, Protein>`.
+/// The protein alphabet.
 pub struct Protein;
 
 impl AlphabetEncoding for Protein {
@@ -192,14 +164,8 @@ impl AlphabetEncoding for Protein {
     }
 }
 
-/// Runtime alphabet discriminant used by the auto-detection heuristic and
-/// the `alphabet` override field in [`crate::config::NJConfig`] /
-/// [`crate::config::DistConfig`].
-///
-/// [`crate::detect_alphabet`] inspects the raw sequence bytes and returns
-/// `DNA` unless any character outside the DNA set is found, in which case it
-/// returns `Protein`. The variant is then used to select the appropriate typed
-/// code path.
+/// The alphabet of an alignment. Detected as DNA unless a character outside the DNA and
+/// IUPAC set occurs.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export, export_to = "../../wasm/types/lib_types.ts")]
 #[cfg_attr(feature = "cli", derive(clap::ValueEnum))]
@@ -209,10 +175,6 @@ pub enum Alphabet {
 }
 
 /// Encodes a string literal into a `Vec<DnaSymbol>` using [`DNA::encode`].
-///
-/// Intended for use in tests and benchmarks where typed symbol slices are
-/// needed without verbose boilerplate. Accepts both uppercase and lowercase
-/// characters; unknown bytes map to `DnaSymbol::N`.
 ///
 /// ```ignore
 /// let seq = dna!("ACGT-N");
@@ -230,9 +192,6 @@ macro_rules! dna {
 pub(crate) use dna;
 
 /// Encodes a string literal into a `Vec<ProteinSymbol>` using [`Protein::encode`].
-///
-/// Intended for use in tests and benchmarks. Unknown bytes map to
-/// `ProteinSymbol::X`.
 ///
 /// ```ignore
 /// let seq = protein!("ARND-");

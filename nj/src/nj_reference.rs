@@ -1,6 +1,4 @@
-//! The previous, straightforward NJ implementation (active-set `BitVec`, original-index
-//! matrix), kept as the oracle for the compacted implementation. Its only change is the
-//! symmetric `Q` formula `(m−2)·d − (S_i + S_j)`, which the production code also uses.
+//! Plain NJ (active-set `BitVec`, original-index matrix): the test oracle for [`crate::nj()`].
 #![allow(dead_code)]
 
 use bitvec::prelude::{BitVec, Lsb0};

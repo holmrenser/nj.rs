@@ -1,60 +1,27 @@
-//! Neighbor-Joining phylogenetic tree inference library.
+//! Neighbor-joining phylogenetic trees from multiple sequence alignments.
 //!
-//! # Data flow
+//! [`nj()`] takes an [`NJConfig`] and returns an [`NJResult`] with the Newick tree and, on
+//! request, the distance matrix and mean distance; [`distance_matrix()`] and
+//! [`average_distance`] compute distances only. The alphabet (DNA or protein) is detected
+//! from the sequences, and a model that does not fit it is an error. The available models
+//! are the variants of [`SubstitutionModel`].
 //!
-//! ```text
-//! [FASTA / Python dict / JS object]
-//!         │
-//!         ▼
-//!      NJConfig  (config.rs)
-//!         │
-//!         ▼
-//!   detect_alphabet()  ──►  Alphabet::DNA | Alphabet::Protein
-//!         │
-//!         ▼
-//!     MSA<DNA|Protein>  (msa.rs)
-//!      ├── bootstrap() ──► bootstrap_clade_counts()
-//!      └── into_dist::<Model>()
-//!               │
-//!               ▼
-//!           DistMat  (dist.rs)
-//!               │
-//!               ▼
-//!         neighbor_joining()  ──►  NJState::run()  (nj.rs)
-//!               │
-//!               ▼
-//!           TreeNode  (tree.rs)
-//!               │
-//!               ▼
-//!           to_newick()  ──►  Newick String
 //! ```
+//! use nj::{parse_fasta, NJConfig, SubstitutionModel};
 //!
-//! # Public API
-//!
-//! The main entry point is [`nj`], which accepts an [`NJConfig`] and returns an
-//! [`NJResult`] containing the Newick tree string and, optionally, the pairwise
-//! distance matrix and mean distance. [`distance_matrix`] and [`average_distance`]
-//! take a [`DistConfig`] for distance-only computation. Everything else is
-//! internal implementation detail exposed only to the Python and WASM wrapper crates.
-//!
-//! # Model–alphabet compatibility
-//!
-//! | Model | DNA | Protein |
-//! |-------|-----|---------|
-//! | `PDiff` | ✓ | ✓ |
-//! | `JukesCantor` | ✓ | — |
-//! | `Kimura2P` | ✓ | — |
-//! | `TajimaNei` | ✓ | — |
-//! | `Tamura` | ✓ | — |
-//! | `Gtr` (ML, explicit rates in [`NJConfig::gtr_rates`]) | ✓ | — |
-//! | `F84` (ML, explicit [`NJConfig::kappa`]) | ✓ | — |
-//! | `EmpiricalGtr` (closed form, estimated per pair) | ✓ | — |
-//! | `Poisson` | — | ✓ |
-//! | `KimuraProtein` | — | ✓ |
-//! | `Lg`, `Wag`, `Jtt`, `JttDcmut`, `Dayhoff`, `DayhoffDcmut` (ML, empirical matrix) | — | ✓ |
-//! | `Custom` (ML, rate matrix in [`NJConfig::matrix`]) | — | ✓ |
-//!
-//! Providing an incompatible model returns an `Err` from [`nj`].
+//! let msa = parse_fasta(">A\nACGTACGT\n>B\nACCTACGT\n>C\nTCGTACGT\n")?;
+//! let result = nj::nj(
+//!     NJConfig {
+//!         msa,
+//!         substitution_model: SubstitutionModel::JukesCantor,
+//!         n_bootstrap_samples: 100,
+//!         ..Default::default()
+//!     },
+//!     None,
+//! )?;
+//! assert!(result.newick.ends_with(';'));
+//! # Ok::<(), nj::NJError>(())
+//! ```
 pub mod alphabet;
 pub mod config;
 pub mod counts;
@@ -79,8 +46,9 @@ mod bootstrap;
 mod runner;
 mod validate;
 
-use crate::config::SubstitutionModel;
-pub use crate::config::{DistConfig, MSA, NJConfig, NJResult, SequenceObject};
+pub use crate::config::{
+    Alphabet, DistConfig, MSA, NJConfig, NJResult, SequenceObject, SubstitutionModel,
+};
 pub use crate::distance_matrix::DistanceResult;
 pub use crate::error::NJError;
 pub use crate::event::{LogLevel, NJEvent};
@@ -92,32 +60,17 @@ use crate::validate::{
     warn_degenerate_sequences,
 };
 
-/// Infers a phylogenetic tree from an aligned MSA and returns an [`NJResult`].
+/// Builds a neighbor-joining tree, with bootstrap support if `n_bootstrap_samples > 0`.
 ///
-/// This is the single public entry point for the library. The alphabet is
-/// auto-detected from the sequences unless `conf.alphabet` is set; `conf.substitution_model`
-/// must be compatible with the alphabet (see the module-level compatibility
-/// table). Returns `Err` for an empty MSA, duplicate identifiers, an
-/// incompatible model, or any internal NJ failure.
+/// Distances that are infinite (saturated pairs) are replaced by
+/// [`NJConfig::max_distance`] with a warning, also in bootstrap replicates. All-gap
+/// sequences get distance `0` with a warning. `on_event` receives progress and log
+/// [`NJEvent`]s.
 ///
-/// Set [`NJConfig::return_distance_matrix`] and/or
-/// [`NJConfig::return_average_distance`] to `true` to include those values in
-/// the returned [`NJResult`] alongside the Newick tree.
+/// # Errors
 ///
-/// **Degenerate inputs.** A single-sequence MSA produces a lone-leaf "tree".
-/// Sequences consisting entirely of gaps have no comparable sites, so their
-/// pairwise distances are `0.0` (see [`crate::models`]); a `Warning`-level
-/// [`NJEvent::Log`] is emitted for each such sequence so the behaviour is not silent.
-///
-/// **Saturated pairs.** Neighbor-joining cannot use infinite distances, so any
-/// distance that is not finite (the sequences are too diverged for the model) is
-/// replaced by [`NJConfig::max_distance`] (default 10.0 substitutions per site), a
-/// warning [`NJEvent::Log`] reports how many pairs were affected, and the run
-/// continues; bootstrap replicates are treated the same way.
-///
-/// `on_event` is called with an [`NJEvent`] at each stage of the algorithm.
-/// Bootstrap progress is reported via [`NJEvent::BootstrapProgress`] after
-/// each replicate. Pass `None` if event reporting is not needed.
+/// An empty or ragged alignment, duplicate identifiers, a model that does not fit the
+/// alphabet, or invalid model or rate parameters.
 pub fn nj(conf: NJConfig, on_event: Option<Box<dyn Fn(NJEvent)>>) -> Result<NJResult, NJError> {
     let cb = on_event.as_deref();
     let num_threads = conf.num_threads;
@@ -183,12 +136,9 @@ pub fn nj(conf: NJConfig, on_event: Option<Box<dyn Fn(NJEvent)>>) -> Result<NJRe
     )
 }
 
-/// Computes pairwise distances from an aligned MSA and returns a [`DistanceResult`].
+/// Computes the full pairwise distance matrix, without capping saturated pairs.
 ///
-/// The alphabet is auto-detected from the sequences unless `conf.alphabet` is set;
-/// `conf.substitution_model` must be compatible with the alphabet (see the
-/// module-level compatibility table). Returns `Err` for an empty MSA, incompatible
-/// model, or mismatched sequence lengths. Does not run Neighbor-Joining or bootstrapping.
+/// Errors as for [`nj()`].
 pub fn distance_matrix(conf: DistConfig) -> Result<DistanceResult, NJError> {
     let num_threads = conf.num_threads;
     validate_msa(&conf.msa)?;
@@ -217,11 +167,9 @@ pub fn distance_matrix(conf: DistConfig) -> Result<DistanceResult, NJError> {
     )
 }
 
-/// Computes the mean of all `n*(n-1)/2` unique pairwise distances.
+/// Computes the mean of all pairwise distances (`0.0` for fewer than two sequences).
 ///
-/// Same alphabet auto-detection and model–alphabet compatibility as [`nj`].
-/// Returns `0.0` for fewer than 2 taxa. Returns `Err` for an empty MSA,
-/// incompatible model, or mismatched sequence lengths.
+/// Errors as for [`nj()`].
 pub fn average_distance(conf: DistConfig) -> Result<f64, NJError> {
     let num_threads = conf.num_threads;
     validate_msa(&conf.msa)?;
@@ -267,19 +215,9 @@ mod tests {
                     sequence: seq.to_string(),
                 })
                 .collect(),
-            n_bootstrap_samples: 0,
-            substitution_model: SubstitutionModel::PDiff,
-            alphabet: None,
-            num_threads: None,
             return_distance_matrix: include_dm,
             return_average_distance: include_avg,
-            max_distance: None,
-            gamma_shape: None,
-            p_invar: None,
-            matrix: None,
-            gtr_rates: None,
-            base_frequencies: None,
-            kappa: None,
+            ..Default::default()
         }
     }
 
@@ -332,19 +270,7 @@ mod tests {
         ];
         let conf = NJConfig {
             msa: sequences,
-            n_bootstrap_samples: 0,
-            substitution_model: SubstitutionModel::PDiff,
-            alphabet: None,
-            num_threads: None,
-            return_distance_matrix: false,
-            return_average_distance: false,
-            max_distance: None,
-            gamma_shape: None,
-            p_invar: None,
-            matrix: None,
-            gtr_rates: None,
-            base_frequencies: None,
-            kappa: None,
+            ..Default::default()
         };
         let result = nj(conf, None).expect("NJ failed");
         assert_eq!(result.newick, "(A:0.200,B:0.200);");
@@ -364,19 +290,7 @@ mod tests {
         ];
         let conf = NJConfig {
             msa: sequences,
-            n_bootstrap_samples: 0,
-            substitution_model: SubstitutionModel::PDiff,
-            alphabet: None,
-            num_threads: None,
-            return_distance_matrix: false,
-            return_average_distance: false,
-            max_distance: None,
-            gamma_shape: None,
-            p_invar: None,
-            matrix: None,
-            gtr_rates: None,
-            base_frequencies: None,
-            kappa: None,
+            ..Default::default()
         };
         let out = nj(conf, None).unwrap();
         assert!(out.newick.ends_with(';'));
@@ -400,19 +314,7 @@ mod tests {
         ];
         let conf = NJConfig {
             msa: sequences,
-            n_bootstrap_samples: 0,
-            substitution_model: SubstitutionModel::PDiff,
-            alphabet: None,
-            num_threads: None,
-            return_distance_matrix: false,
-            return_average_distance: false,
-            max_distance: None,
-            gamma_shape: None,
-            p_invar: None,
-            matrix: None,
-            gtr_rates: None,
-            base_frequencies: None,
-            kappa: None,
+            ..Default::default()
         };
 
         let t1 = nj(conf.clone(), None).unwrap();
@@ -424,19 +326,7 @@ mod tests {
     fn test_nj_wrapper_empty_msa() {
         let conf = NJConfig {
             msa: vec![],
-            n_bootstrap_samples: 0,
-            substitution_model: SubstitutionModel::PDiff,
-            alphabet: None,
-            num_threads: None,
-            return_distance_matrix: false,
-            return_average_distance: false,
-            max_distance: None,
-            gamma_shape: None,
-            p_invar: None,
-            matrix: None,
-            gtr_rates: None,
-            base_frequencies: None,
-            kappa: None,
+            ..Default::default()
         };
         let result = nj(conf, None);
         assert!(result.is_err());
@@ -456,19 +346,8 @@ mod tests {
         ];
         let conf = NJConfig {
             msa: sequences,
-            n_bootstrap_samples: 0,
             substitution_model: SubstitutionModel::Poisson, // protein model for DNA MSA
-            alphabet: None,
-            num_threads: None,
-            return_distance_matrix: false,
-            return_average_distance: false,
-            max_distance: None,
-            gamma_shape: None,
-            p_invar: None,
-            matrix: None,
-            gtr_rates: None,
-            base_frequencies: None,
-            kappa: None,
+            ..Default::default()
         };
         let result = nj(conf, None);
         assert!(result.is_err());
@@ -488,19 +367,8 @@ mod tests {
         ];
         let conf = NJConfig {
             msa: sequences,
-            n_bootstrap_samples: 0,
             substitution_model: SubstitutionModel::JukesCantor, // DNA model for protein MSA
-            alphabet: None,
-            num_threads: None,
-            return_distance_matrix: false,
-            return_average_distance: false,
-            max_distance: None,
-            gamma_shape: None,
-            p_invar: None,
-            matrix: None,
-            gtr_rates: None,
-            base_frequencies: None,
-            kappa: None,
+            ..Default::default()
         };
         let result = nj(conf, None);
         assert!(result.is_err());
@@ -536,19 +404,9 @@ mod tests {
                     sequence: "acdefgwxyl".into(),
                 },
             ],
-            n_bootstrap_samples: 0,
-            substitution_model: SubstitutionModel::PDiff,
             alphabet: Some(Alphabet::Protein),
-            num_threads: None,
             return_distance_matrix: true,
-            return_average_distance: false,
-            max_distance: None,
-            gamma_shape: None,
-            p_invar: None,
-            matrix: None,
-            gtr_rates: None,
-            base_frequencies: None,
-            kappa: None,
+            ..Default::default()
         };
         let result = nj(conf, None).expect("NJ on lowercase protein should succeed");
         let dm = result.distance_matrix.unwrap();
@@ -710,14 +568,7 @@ mod tests {
         let result = distance_matrix(DistConfig {
             msa: conf.msa,
             substitution_model: SubstitutionModel::JukesCantor,
-            alphabet: None,
-            num_threads: None,
-            gamma_shape: None,
-            p_invar: None,
-            matrix: None,
-            gtr_rates: None,
-            base_frequencies: None,
-            kappa: None,
+            ..Default::default()
         })
         .unwrap();
         assert!(result.matrix[0][1].is_infinite());
@@ -904,15 +755,7 @@ mod tests {
     fn test_distance_matrix_empty_msa_errors() {
         let conf = DistConfig {
             msa: vec![],
-            substitution_model: SubstitutionModel::PDiff,
-            alphabet: None,
-            num_threads: None,
-            gamma_shape: None,
-            p_invar: None,
-            matrix: None,
-            gtr_rates: None,
-            base_frequencies: None,
-            kappa: None,
+            ..Default::default()
         };
         assert!(distance_matrix(conf).is_err());
     }
@@ -973,15 +816,7 @@ mod tests {
     fn test_average_distance_empty_msa_errors() {
         let conf = DistConfig {
             msa: vec![],
-            substitution_model: SubstitutionModel::PDiff,
-            alphabet: None,
-            num_threads: None,
-            gamma_shape: None,
-            p_invar: None,
-            matrix: None,
-            gtr_rates: None,
-            base_frequencies: None,
-            kappa: None,
+            ..Default::default()
         };
         assert!(average_distance(conf).is_err());
     }

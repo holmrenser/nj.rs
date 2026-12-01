@@ -52,14 +52,8 @@ fn distances(model: SubstitutionModel, gamma_shape: Option<f64>) -> Vec<f64> {
     let result = distance_matrix(DistConfig {
         msa,
         substitution_model: model,
-        alphabet: None,
-        num_threads: None,
         gamma_shape,
-        p_invar: None,
-        matrix: None,
-        gtr_rates: None,
-        base_frequencies: None,
-        kappa: None,
+        ..Default::default()
     })
     .unwrap();
     (0..SEQUENCES.len())

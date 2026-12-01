@@ -98,14 +98,11 @@ fn main() {
         let _ = distance_matrix(DistConfig {
             msa: msa.clone(),
             substitution_model: model.clone(),
-            alphabet: None,
-            num_threads: None,
             gamma_shape,
             p_invar,
-            matrix: None,
             gtr_rates: gtr_rates.clone(),
-            base_frequencies: None,
             kappa,
+            ..Default::default()
         })
         .unwrap();
     });
@@ -113,17 +110,11 @@ fn main() {
         msa: msa.clone(),
         n_bootstrap_samples: b,
         substitution_model: model.clone(),
-        alphabet: None,
-        num_threads: None,
-        return_distance_matrix: false,
-        return_average_distance: false,
-        max_distance: None,
         gamma_shape,
         p_invar,
-        matrix: None,
         gtr_rates: gtr_rates.clone(),
-        base_frequencies: None,
         kappa,
+        ..Default::default()
     };
     let t_all = best(reps, || {
         let _ = run_nj(conf(0), None).unwrap();

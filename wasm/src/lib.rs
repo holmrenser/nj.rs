@@ -1,43 +1,5 @@
-//! WebAssembly bindings for the `nj` Neighbor-Joining library.
-//!
-//! Compiled to `wasm32-unknown-unknown` and bundled via `wasm-pack`. Exposes a
-//! single `nj(config, onEvent?)` function to JavaScript. The `config`
-//! argument must be a JS object deserialised by `serde-wasm-bindgen` into an
-//! [`nj::NJConfig`]. Expected shape:
-//!
-//! ```js
-//! {
-//!   msa: [{ identifier: 'SeqA', sequence: 'ACGT' }, ...],
-//!   n_bootstrap_samples: 100,
-//!   substitution_model: 'PDiff',  // 'JukesCantor', 'Kimura2P', or 'Poisson'
-//!   // optional: include extra fields in the result object
-//!   include_distance_matrix: true,
-//!   include_average_distance: true,
-//! }
-//! ```
-//!
-//! Returns a JS object with a `newick` string always present. When
-//! `include_distance_matrix` is `true`, the object also has a `distance_matrix`
-//! field (`{ names, matrix }`). When `include_average_distance` is `true`, it
-//! also has an `average_distance` number. Both flags may be combined.
-//!
-//! `onEvent` is an optional JS function called with a tagged event object for
-//! each algorithm stage. The object always has a `type` field identifying the
-//! event. Bootstrap progress events look like:
-//! `{ type: 'BootstrapProgress', completed: 5, total: 100 }`.
-//!
-//! ```js
-//! import { nj } from '@holmrenser/nj';
-//!
-//! const result = nj(config, (event) => {
-//!   if (event.type === 'BootstrapProgress') {
-//!     progressBar.value = event.completed / event.total * 100;
-//!   }
-//! });
-//! console.log(result.newick);
-//! ```
-//!
-//! Throws a JS error string on failure.
+//! WebAssembly bindings: thin wrappers that convert JS objects to and from
+//! [`nj::NJConfig`], [`nj::DistConfig`] and their results. Errors are thrown as strings.
 
 use js_sys::Function;
 use nj::{
@@ -63,17 +25,7 @@ fn config_error_to_js(name: &str, e: impl core::fmt::Display) -> JsValue {
     err.into()
 }
 
-/// Run Neighbor-Joining and return a result object.
-///
-/// Deserialises `config_json` from a JS object into [`NJConfig`], runs the
-/// NJ algorithm, and returns the result as a JS object. The returned object
-/// always has a `newick` string. It also has `distance_matrix` when
-/// `include_distance_matrix` is `true`, and `average_distance` when
-/// `include_average_distance` is `true`. `on_event`, if provided, is called
-/// with a tagged event object at each algorithm stage. See the module
-/// documentation for the event object shapes.
-/// Throws a JS error string if deserialisation fails or if the NJ algorithm
-/// fails (e.g. incompatible model for the detected alphabet, or empty MSA).
+/// Runs neighbor-joining on an `NJConfig` object; `on_event` receives tagged event objects.
 #[wasm_bindgen]
 pub fn nj(config_json: JsValue, on_event: Option<Function>) -> Result<JsValue, JsValue> {
     let config: NJConfig =
@@ -99,11 +51,7 @@ pub fn nj(config_json: JsValue, on_event: Option<Function>) -> Result<JsValue, J
     to_value(&result).map_err(|e| config_error_to_js("SerializationError", e))
 }
 
-/// Compute pairwise distances and return a `{ names, matrix }` JS object.
-///
-/// `config_json` must be a JS object with shape:
-/// `{ msa: [{ identifier, sequence }, ...], substitution_model: 'PDiff' }`.
-/// Throws a JS error string if the config is invalid or the model is incompatible.
+/// Computes the pairwise distance matrix, `{ names, matrix }`, from a `DistConfig` object.
 #[wasm_bindgen]
 pub fn distance_matrix(config_json: JsValue) -> Result<JsValue, JsValue> {
     let config: DistConfig =
@@ -112,11 +60,7 @@ pub fn distance_matrix(config_json: JsValue) -> Result<JsValue, JsValue> {
     to_value(&result).map_err(|e| config_error_to_js("SerializationError", e))
 }
 
-/// Compute the mean pairwise distance and return it as a JS number.
-///
-/// `config_json` must be a JS object with shape:
-/// `{ msa: [{ identifier, sequence }, ...], substitution_model: 'PDiff' }`.
-/// Throws a JS error string if the config is invalid or the model is incompatible.
+/// Computes the mean pairwise distance from a `DistConfig` object.
 #[wasm_bindgen]
 pub fn average_distance(config_json: JsValue) -> Result<f64, JsValue> {
     let config: DistConfig =

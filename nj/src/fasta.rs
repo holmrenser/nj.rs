@@ -1,26 +1,15 @@
-//! FASTA parser for multiple sequence alignment input.
-//!
-//! [`parse_fasta`] converts a FASTA-formatted string into a [`Vec<SequenceObject>`]
-//! ready to be passed directly to [`crate::nj`], [`crate::distance_matrix`], or
-//! [`crate::average_distance`]. The parser is intentionally simple — it handles
-//! multi-line sequences, trims whitespace, and skips blank lines, but does not
-//! validate sequence characters (that happens inside the library).
+//! A minimal FASTA parser.
 
 use crate::config::SequenceObject;
 use crate::error::NJError;
 
-/// Parses a FASTA-formatted string into a vector of [`SequenceObject`]s.
+/// Parses aligned FASTA. Multi-line sequences are joined; blank lines and surrounding
+/// whitespace are ignored; the identifier is the trimmed header.
 ///
-/// - Leading and trailing whitespace on each line is stripped.
-/// - Multi-line sequences are concatenated.
-/// - Blank lines are ignored.
-/// - The header text after `>` is used as the sequence identifier (trimmed).
+/// # Errors
 ///
-/// Returns [`NJError::ParseError`] if:
-/// - A sequence line appears before any header.
-/// - A header has no sequence (empty or only whitespace after it).
-/// - The input contains no sequences at all.
-/// - Sequences have different lengths (alignment check).
+/// [`NJError::ParseError`] for sequence text before the first header, a header without a
+/// sequence, empty input, or sequences of different lengths.
 pub fn parse_fasta(input: &str) -> Result<Vec<SequenceObject>, NJError> {
     let mut msa = Vec::<SequenceObject>::new();
     let mut current_name: Option<String> = None;

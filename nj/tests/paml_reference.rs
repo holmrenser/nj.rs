@@ -55,14 +55,8 @@ fn nj_distance(i: usize, j: usize, kappa: f64) -> f64 {
     let result = distance_matrix(DistConfig {
         msa,
         substitution_model: SubstitutionModel::Gtr,
-        alphabet: None,
-        num_threads: None,
-        gamma_shape: None,
-        p_invar: None,
-        matrix: None,
         gtr_rates: Some(vec![1.0, kappa, 1.0, 1.0, kappa, 1.0]),
-        base_frequencies: None,
-        kappa: None,
+        ..Default::default()
     })
     .unwrap();
     result.matrix[0][1]

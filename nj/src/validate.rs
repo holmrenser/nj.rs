@@ -107,12 +107,7 @@ pub(crate) fn validate_msa(msa: &[SequenceObject]) -> Result<(), NJError> {
     Ok(())
 }
 
-/// Validates the among-site rate-variation parameters and packs them into a
-/// [`RateHet`].
-///
-/// `gamma_shape`, if present, must be finite and strictly positive; `p_invar`,
-/// if present, must be finite and in `[0, 1)`. A missing `p_invar` defaults to
-/// `0.0` (no invariant-sites correction).
+/// Checks `gamma_shape > 0` and `p_invar` in `[0, 1)`.
 pub(crate) fn validate_rate_params(
     gamma_shape: Option<f64>,
     p_invar: Option<f64>,
@@ -142,13 +137,7 @@ pub(crate) fn validate_max_distance(max_distance: Option<f64>) -> Result<f64, NJ
     }
 }
 
-/// Heuristically detects whether the MSA contains DNA or protein sequences.
-///
-/// Returns [`Alphabet::DNA`] unless any sequence contains a byte that is not
-/// in the DNA character set (case-insensitive), in which case
-/// [`Alphabet::Protein`] is returned. The DNA set includes standard bases
-/// `{A, C, G, T}`, uridine `U` (RNA), `N` (unknown), gap `-`, and all 11
-/// IUPAC ambiguity codes `{R, Y, S, W, K, M, B, D, H, V}`.
+/// DNA unless some character is outside `ACGTUN-` and the IUPAC codes (case-insensitive).
 pub(crate) fn detect_alphabet(msa: &[SequenceObject]) -> Alphabet {
     let mut is_protein = false;
 
@@ -172,10 +161,7 @@ pub(crate) fn detect_alphabet(msa: &[SequenceObject]) -> Alphabet {
     }
 }
 
-/// Emits a `Warning`-level [`NJEvent::Log`] for any sequence consisting entirely
-/// of gap characters. Such sequences have no comparable sites, so every pairwise
-/// distance involving them is `0.0` ([`crate::models`]); surfacing a warning makes
-/// that otherwise-silent behaviour observable. No-op when `on_event` is `None`.
+/// Warns about all-gap sequences, whose distances are all `0`.
 pub(crate) fn warn_degenerate_sequences(
     msa: &[SequenceObject],
     on_event: Option<&dyn Fn(NJEvent)>,

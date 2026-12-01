@@ -1,13 +1,8 @@
-//! SIMD kernels, written once against [`fearless_simd`] (stable Rust, safe API, run-time
-//! dispatch to the widest instruction set the CPU offers) next to the scalar reference
-//! each one must reproduce.
+//! SIMD kernels on [`fearless_simd`] (run-time dispatch), each next to the scalar reference
+//! it must reproduce exactly.
 //!
-//! Each kernel is a generic function over `S: Simd` marked `#[simd]`, which makes the body
-//! inline into the dispatched, `target_feature`-enabled wrapper. Without that attribute
-//! the code is still correct but loses most of its speed.
-//!
-//! The `*_at` entry points take the [`Level`] explicitly so tests can run every backend
-//! (and the scalar fallback) on the same input.
+//! Kernels must be marked `#[simd]`, or they lose their inlining into the dispatched wrapper.
+//! The `*_at` entry points take the [`Level`] so tests can run every backend.
 
 use fearless_simd::{Level, Simd, dispatch, f64x4, prelude::*};
 use fearless_simd_macros::simd;

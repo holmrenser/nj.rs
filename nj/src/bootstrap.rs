@@ -11,9 +11,7 @@ use crate::tree::{NameOrSupport, TreeNode};
 
 /// Fills `out` with the leaf indices of all taxa in the subtree rooted at `node`.
 ///
-/// Bits in `out` are set to `true` for each leaf encountered. The bit position
-/// is looked up in `idx` by the leaf's name label. Returns `Err` if a leaf
-/// has no name label (should not occur for well-formed NJ trees).
+/// Errors if a leaf has no name.
 fn bitset_of(
     node: &TreeNode,
     idx: &HashMap<String, usize>,
@@ -74,10 +72,7 @@ fn split_key(
 
 /// Recursively collects the distinct splits of `tree` into `splits`.
 ///
-/// Splits are keyed by [`split_key`]. A set is used so a split is recorded once
-/// per tree: the two children of the root describe the same split, and must not
-/// be counted twice. Used by [`bootstrap_clade_counts`] to aggregate over
-/// bootstrap replicates.
+/// A set, because the root's two children describe the same split.
 pub(crate) fn collect_splits(
     tree: &TreeNode,
     idx: &HashMap<String, usize>,
@@ -105,15 +100,8 @@ pub(crate) struct BootstrapTally {
     pub saturated_replicates: usize,
 }
 
-/// Runs a single bootstrap replicate end-to-end: resample alignment columns,
-/// compute the distance matrix with model `M`, cap non-finite distances at
-/// `max_distance`, run Neighbor-Joining, and tally the replicate's clades into a
-/// fresh counter. The returned flag says whether any distance had to be capped
-/// (resampling can saturate a pair that the original data do not).
-///
-/// Shared by the sequential and parallel bootstrap paths. Every fallible step is
-/// propagated via `?` so a failed replicate becomes a returned `Err` rather than
-/// a panic (which would otherwise poison a Rayon worker thread).
+/// One bootstrap replicate: resample columns, compute and cap distances, run NJ and collect
+/// its splits. The flag says whether any distance was capped.
 fn run_one_replicate<A, D>(
     model: &D,
     msa: &MSA<A>,
@@ -135,13 +123,8 @@ where
     Ok((splits.into_iter().map(|k| (k, 1)).collect(), saturated))
 }
 
-/// Parallel bootstrap worker: runs all replicates on Rayon threads and sends
-/// per-replicate clade maps over an MPSC channel. The main thread (caller)
-/// merges results and fires `on_event` — keeping the callback on a single
-/// thread with no `Sync` requirement.
-///
-/// Uses `std::thread::scope` so `msa` and `idx_map` can be borrowed into the
-/// spawned thread without requiring `'static` lifetimes.
+/// Runs the replicates on Rayon and sends the results over a channel, so that the caller's
+/// thread merges them and calls `on_event` (which therefore need not be `Sync`).
 #[cfg(feature = "parallel")]
 fn bootstrap_clade_counts_parallel<A, D>(
     model: &D,
@@ -216,10 +199,7 @@ where
 
 /// Performs bootstrap sampling and counts clades across bootstrap trees.
 ///
-/// When the `parallel` feature is enabled, replicates run on the Rayon thread
-/// pool via [`bootstrap_clade_counts_parallel`]; the `on_event` callback is
-/// still called after each replicate from the main thread. Without the feature
-/// the loop is sequential and `on_event` fires in order.
+/// Parallel with the `parallel` feature; `on_event` is always called from this thread.
 pub(crate) fn bootstrap_clade_counts<A, D>(
     model: &D,
     msa: &MSA<A>,
@@ -288,10 +268,7 @@ where
 
 /// Annotates internal nodes with bootstrap support values from `counts`.
 ///
-/// For each internal node, computes its [`split_key`], looks up the count in
-/// `counts`, normalises it to a percentage (`count * 100 / n_bootstrap_samples`),
-/// and assigns a [`NameOrSupport::Support`] label if a matching entry is found.
-/// Nodes whose split was never observed in bootstrap replicates receive no label.
+/// Support is a percentage of replicates; a split never seen gets no label.
 pub(crate) fn add_bootstrap_to_tree(
     node: &mut TreeNode,
     idx: &HashMap<String, usize>,

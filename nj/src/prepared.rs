@@ -1,5 +1,4 @@
-//! A prepared alignment: the encoded sequences plus the per-sequence data that makes
-//! pair counting fast.
+//! A prepared alignment: the encoded sequences plus data for fast pair counting.
 //!
 //! For DNA, every sequence is also stored as four **bit-planes** (A, C, G, T): bit `i`
 //! of plane `a` is set iff column `i` holds base `a`. Columns with a gap, `N` or an
@@ -10,8 +9,7 @@
 //! F[a][b] = Σ_words popcount(plane_a(i) & plane_b(j))
 //! ```
 //!
-//! which handles 64 columns per AND and popcount, instead of one read-modify-write on
-//! a data-dependent histogram cell per column.
+//! 64 columns per AND and popcount.
 
 use crate::alphabet::Protein;
 use crate::alphabet::{AlphabetEncoding, DNA};

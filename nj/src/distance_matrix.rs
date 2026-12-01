@@ -1,11 +1,4 @@
-//! Lower-triangular pairwise distance matrix and entry point for NJ.
-//!
-//! [`DistMat`] stores only the `n*(n-1)/2` strictly lower-triangular entries
-//! in a flat `Vec<f64>`, keeping memory at O(n²/2). Access and mutation via
-//! [`get`](DistMat::get) / [`set`](DistMat::set) are symmetric, so callers
-//! never need to worry about index ordering. Build from an [`MSA`] via
-//! [`DistMat::from_msa`] (or the [`MSA::into_dist`] convenience wrapper), then
-//! call [`neighbor_joining`](DistMat::neighbor_joining) to run the algorithm.
+//! Pairwise distance matrices.
 
 use crate::MSA;
 use crate::alphabet::AlphabetEncoding;
@@ -18,14 +11,8 @@ use serde::{Deserialize, Serialize};
 /// Rows per block in [`DistMat::from_prepared`].
 const ROW_BLOCK: usize = 16;
 
-/// Lower-triangular pairwise distance matrix.
-///
-/// For `n` taxa, only the `n*(n-1)/2` strictly lower-triangular entries
-/// (`i > j`) are stored in a flat `Vec<f64>`, in row-major order. Diagonal
-/// entries (`d(i,i)`) are always treated as `0.0` and are never stored.
-/// Symmetry is maintained by [`get`](DistMat::get) and
-/// [`set`](DistMat::set): accessing or writing `(i, j)` and `(j, i)` always
-/// refer to the same stored element.
+/// Symmetric distance matrix storing the `n(n−1)/2` entries below the diagonal, by rows.
+/// [`get`](DistMat::get) and [`set`](DistMat::set) accept either index order.
 #[derive(Clone, Debug)]
 pub struct DistMat {
     /// Flat storage for the strictly lower-triangular entries, packed in
@@ -102,15 +89,7 @@ impl DistMat {
         capped
     }
 
-    /// Computes a pairwise distance matrix from an MSA using substitution model `M`.
-    ///
-    /// Iterates over all `n*(n-1)/2` sequence pairs and fills the lower triangle
-    /// using [`pairwise_distance`]. When the `parallel` feature is enabled, pairs
-    /// are computed in parallel on the Rayon thread pool. Prefer [`MSA::into_dist`]
-    /// over calling this directly.
-    ///
-    /// The `Send + Sync` bounds are required for the `parallel` feature and are
-    /// trivially satisfied by all built-in alphabet and model types.
+    /// Distance matrix of an MSA under model `M` (parallel with the `parallel` feature).
     pub fn from_msa<M, A>(msa: &MSA<A>, rates: RateHet) -> DistMat
     where
         M: ModelCalculation<A> + Send + Sync,
@@ -134,11 +113,8 @@ impl DistMat {
 
     /// Computes the matrix from a [`Prepared`] alignment.
     ///
-    /// Rows are processed in blocks of [`ROW_BLOCK`]; each block owns a contiguous slice of
-    /// the packed triangle and is filled column by column, so one sequence `j` is reused
-    /// by every row of the block and the results are written in place (no per-pair
-    /// intermediate vectors). With the `parallel` feature the blocks run on the Rayon
-    /// thread pool.
+    /// Rows are filled in place in blocks of `ROW_BLOCK`, column by column, so sequence `j` is
+    /// reused across the block; blocks run in parallel with the `parallel` feature.
     pub fn from_prepared<A, D>(
         model: &D,
         data: &Prepared<'_, A>,
@@ -246,10 +222,7 @@ impl DistMat {
     }
 }
 
-/// Serializable pairwise distance matrix returned by [`crate::distance_matrix`].
-///
-/// Expands the internal lower-triangular storage to a full symmetric n×n matrix
-/// for ease of consumption in JSON, Python, and TypeScript.
+/// Full symmetric distance matrix, as returned by [`crate::distance_matrix()`].
 #[derive(Clone, Debug, PartialEq, ts_rs::TS, Serialize, Deserialize)]
 #[ts(export, export_to = "../../wasm/types/lib_types.ts")]
 pub struct DistanceResult {
