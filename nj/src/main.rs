@@ -2,10 +2,7 @@
 
 #[cfg(feature = "cli")]
 mod cli {
-    use ::nj::alphabet::Alphabet;
-    use ::nj::config::NJConfig;
-    use ::nj::event::{LogLevel, NJEvent};
-    use ::nj::models::SubstitutionModel;
+    use ::nj::{Alphabet, LogLevel, NJConfig, NJEvent, SubstitutionModel};
     use clap::Parser;
     use nj::nj;
     use std::fs;
@@ -169,6 +166,7 @@ mod cli {
                 let tag = match level {
                     LogLevel::Info => "info",
                     LogLevel::Warning => "warning",
+                    _ => "log",
                 };
                 eprintln!("[{tag}] {message}");
             }
@@ -233,7 +231,7 @@ fn main() -> Result<(), String> {
 #[cfg(feature = "cli")]
 mod main_tests {
     use super::cli::{Args, run};
-    use ::nj::models::SubstitutionModel;
+    use ::nj::SubstitutionModel;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -617,7 +615,7 @@ mod main_tests {
         assert!(
             run(malformed)
                 .unwrap_err()
-                .contains("Invalid substitution matrix")
+                .contains("Invalid model options")
         );
     }
 }

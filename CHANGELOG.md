@@ -16,7 +16,8 @@ single version, bumped together via `make bump-{patch,minor,major}`.
   long, low-divergence alignments.
 - **Maximum-likelihood protein distances:** `Lg`, `Wag`, `Jtt`, `JttDcmut`, `Dayhoff`,
   `DayhoffDcmut`, and `Custom` for your own PAML-layout matrix (`matrix`, CLI `--matrix FILE`).
-  `JttDcmut` and `DayhoffDcmut` agree with PHYLIP `protdist`. New error `NJError::InvalidMatrix`.
+  `JttDcmut` and `DayhoffDcmut` agree with PHYLIP `protdist`. New error `NJError::InvalidModelOptions` for a missing,
+  stray or invalid model option.
 - `max_distance` (default 10; CLI `--max-distance`): the distance given to saturated pairs.
 - `NJConfig`, `DistConfig` and `SubstitutionModel` implement `Default`, so Rust callers can
   write `..Default::default()`. `SubstitutionModel` and `Alphabet` are re-exported at the
@@ -28,11 +29,15 @@ single version, bumped together via `make bump-{patch,minor,major}`.
   `max_distance` with a warning event, also in bootstrap replicates.
 
 ### Changed
+- **Smaller public API.** Everything is exported from the crate root (`nj`, `distance_matrix`,
+  `average_distance`, `parse_fasta`, the config, result, event and error types,
+  `SubstitutionModel`, `Alphabet`); the internal modules (`models`, `msa`, `tree`, …) are
+  private. `SubstitutionModel`, `NJError`, `NJEvent`, `LogLevel` and `Alphabet` are
+  `#[non_exhaustive]`, so new models and variants are not breaking changes.
 - **`N` and `X` are missing data** in every model, like gaps. Before, `N` against a base counted
   as a mismatch, so alignments with `N` or `X` now give smaller distances.
 - `nj()` returns the capped distance matrix and mean when asked for them (the values the tree
   was built from). `distance_matrix()` and `average_distance()` still return raw estimates.
-- `DistMat::neighbor_joining` errors on a non-finite distance; call `DistMat::cap_non_finite` first.
 - **Faster:** neighbor-joining about 60× (n = 1000: 1.3 s → 20 ms), DNA distances 10–40×
   (bit-plane pair counts), protein distances about 6×. The `Q` criterion is now
   `(m−2)·d − (S_i + S_j)`, which can change which of two pairs tied to within rounding joins first.

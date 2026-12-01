@@ -22,32 +22,32 @@
 //! assert!(result.newick.ends_with(';'));
 //! # Ok::<(), nj::NJError>(())
 //! ```
-pub mod alphabet;
-pub mod config;
-pub mod counts;
-pub mod distance_matrix;
-pub mod empirical;
-pub mod error;
-pub mod event;
-pub mod fasta;
-pub mod gtr;
+mod alphabet;
+mod bootstrap;
+mod config;
+mod counts;
+mod distance_matrix;
+mod empirical;
+mod error;
+mod event;
+mod fasta;
+mod gtr;
 mod kernels;
-pub mod ml;
-pub mod models;
-pub mod msa;
-pub mod nj;
+mod ml;
+mod models;
+mod msa;
+mod nj;
 #[cfg(test)]
 mod nj_reference;
-pub mod prepared;
-pub mod reversible;
-pub mod tree;
-
-mod bootstrap;
+mod prepared;
+mod reversible;
 mod runner;
+mod tree;
 mod validate;
 
 pub use crate::config::{
-    Alphabet, DistConfig, MSA, NJConfig, NJResult, SequenceObject, SubstitutionModel,
+    Alphabet, DEFAULT_MAX_DISTANCE, DistConfig, NJConfig, NJResult, SequenceObject,
+    SubstitutionModel,
 };
 pub use crate::distance_matrix::DistanceResult;
 pub use crate::error::NJError;

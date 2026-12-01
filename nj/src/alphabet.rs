@@ -9,9 +9,6 @@ pub trait AlphabetEncoding {
     /// [`as_bytes`](AlphabetEncoding::as_bytes) for the byte-level distance kernel.
     type Symbol: Copy;
 
-    /// Byte value of the gap symbol (`Self::Symbol::Gap as u8`).
-    const GAP_BYTE: u8;
-
     /// Number of real states (4 for DNA, 20 for protein). Symbols are numbered so that
     /// the real states are `0..N_STATES`; the unknown symbol and the gap come after, so
     /// `byte >= N_STATES` means "missing". The distance kernels use this to exclude
@@ -20,12 +17,6 @@ pub trait AlphabetEncoding {
 
     /// Encodes a byte into the corresponding symbol in the alphabet.
     fn encode(symbol: u8) -> Self::Symbol;
-
-    /// Total number of symbols in the alphabet (including gap and ambiguity).
-    fn n_symbols() -> usize;
-
-    /// Returns `true` if `symbol` represents a gap (`-`).
-    fn is_gap(symbol: Self::Symbol) -> bool;
 
     /// Reinterprets an encoded sequence as a raw byte slice.
     ///
@@ -58,7 +49,6 @@ pub struct DNA;
 impl AlphabetEncoding for DNA {
     type Symbol = DnaSymbol;
 
-    const GAP_BYTE: u8 = DnaSymbol::Gap as u8;
     const N_STATES: usize = 4;
 
     fn encode(symbol: u8) -> Self::Symbol {
@@ -76,14 +66,6 @@ impl AlphabetEncoding for DNA {
             | b'B' | b'b' | b'D' | b'd' | b'H' | b'h' | b'V' | b'v' => DnaSymbol::N,
             _ => DnaSymbol::N, // Treat unknowns as N
         }
-    }
-
-    fn n_symbols() -> usize {
-        6 // A, C, G, T, N, Gap
-    }
-
-    fn is_gap(symbol: DnaSymbol) -> bool {
-        symbol == DnaSymbol::Gap
     }
 }
 
@@ -121,7 +103,6 @@ pub struct Protein;
 impl AlphabetEncoding for Protein {
     type Symbol = ProteinSymbol;
 
-    const GAP_BYTE: u8 = ProteinSymbol::Gap as u8;
     const N_STATES: usize = 20;
 
     fn encode(symbol: u8) -> Self::Symbol {
@@ -154,14 +135,6 @@ impl AlphabetEncoding for Protein {
             _ => ProteinSymbol::X, // Treat unknowns as X
         }
     }
-
-    fn n_symbols() -> usize {
-        22 // 20 amino acids + X + Gap
-    }
-
-    fn is_gap(symbol: ProteinSymbol) -> bool {
-        symbol == ProteinSymbol::Gap
-    }
 }
 
 /// The alphabet of an alignment. Detected as DNA unless a character outside the DNA and
@@ -169,6 +142,7 @@ impl AlphabetEncoding for Protein {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[ts(export, export_to = "../../wasm/types/lib_types.ts")]
 #[cfg_attr(feature = "cli", derive(clap::ValueEnum))]
+#[non_exhaustive]
 pub enum Alphabet {
     DNA,
     Protein,

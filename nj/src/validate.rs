@@ -26,7 +26,7 @@ pub(crate) fn validate_model_options(
     opts: &ModelOptions<'_>,
 ) -> Result<(), NJError> {
     let err = |reason: &str| {
-        Err(NJError::InvalidMatrix {
+        Err(NJError::InvalidModelOptions {
             reason: reason.to_string(),
         })
     };

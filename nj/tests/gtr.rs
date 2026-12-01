@@ -1,6 +1,6 @@
 //! The `Gtr` model: ML distances under explicit exchangeabilities, public API.
 
-use nj::models::SubstitutionModel;
+use nj::SubstitutionModel;
 use nj::{
     DistConfig, NJConfig, NJError, SequenceObject, average_distance, distance_matrix, nj as run_nj,
 };
@@ -189,13 +189,16 @@ fn parameters_are_required_for_gtr_and_only_then() {
     let msa = family(4);
     let missing = run_nj(nj_conf(msa.clone(), None, 0), None).unwrap_err();
     assert!(
-        matches!(&missing, NJError::InvalidMatrix { reason } if reason.contains("gtr_rates")),
+        matches!(&missing, NJError::InvalidModelOptions { reason } if reason.contains("gtr_rates")),
         "{missing:?}"
     );
 
     for model in [SubstitutionModel::Kimura2P, SubstitutionModel::PDiff] {
         let stray = distance_matrix(dist_conf(msa.clone(), model, Some(&HKY), None)).unwrap_err();
-        assert!(matches!(stray, NJError::InvalidMatrix { .. }), "{stray:?}");
+        assert!(
+            matches!(stray, NJError::InvalidModelOptions { .. }),
+            "{stray:?}"
+        );
         let stray = distance_matrix(dist_conf(
             msa.clone(),
             SubstitutionModel::JukesCantor,
@@ -203,7 +206,10 @@ fn parameters_are_required_for_gtr_and_only_then() {
             Some(&[0.25; 4]),
         ))
         .unwrap_err();
-        assert!(matches!(stray, NJError::InvalidMatrix { .. }), "{stray:?}");
+        assert!(
+            matches!(stray, NJError::InvalidModelOptions { .. }),
+            "{stray:?}"
+        );
     }
 }
 
@@ -227,7 +233,7 @@ fn malformed_parameters_are_rejected_with_a_reason() {
         ))
         .unwrap_err();
         assert!(
-            matches!(&err, NJError::InvalidMatrix { reason } if reason.contains(expect)),
+            matches!(&err, NJError::InvalidModelOptions { reason } if reason.contains(expect)),
             "{expect}: {err:?}"
         );
     }
@@ -248,7 +254,7 @@ fn a_base_that_never_occurs_needs_explicit_frequencies() {
     ))
     .unwrap_err();
     assert!(
-        matches!(&err, NJError::InvalidMatrix { reason } if reason.contains("'G'")),
+        matches!(&err, NJError::InvalidModelOptions { reason } if reason.contains("'G'")),
         "{err:?}"
     );
     let ok = distance_matrix(dist_conf(
@@ -355,7 +361,7 @@ fn f84_needs_kappa_and_kappa_is_only_for_f84() {
     let missing =
         distance_matrix(kappa_conf(msa.clone(), SubstitutionModel::F84, None)).unwrap_err();
     assert!(
-        matches!(&missing, NJError::InvalidMatrix { reason } if reason.contains("kappa")),
+        matches!(&missing, NJError::InvalidModelOptions { reason } if reason.contains("kappa")),
         "{missing:?}"
     );
     for model in [
@@ -364,13 +370,16 @@ fn f84_needs_kappa_and_kappa_is_only_for_f84() {
         SubstitutionModel::EmpiricalGtr,
     ] {
         let stray = distance_matrix(kappa_conf(msa.clone(), model, Some(1.0))).unwrap_err();
-        assert!(matches!(&stray, NJError::InvalidMatrix { .. }), "{stray:?}");
+        assert!(
+            matches!(&stray, NJError::InvalidModelOptions { .. }),
+            "{stray:?}"
+        );
     }
     for bad in [-1.0, f64::NAN, f64::INFINITY] {
         let err = distance_matrix(kappa_conf(msa.clone(), SubstitutionModel::F84, Some(bad)))
             .unwrap_err();
         assert!(
-            matches!(&err, NJError::InvalidMatrix { reason } if reason.contains("kappa")),
+            matches!(&err, NJError::InvalidModelOptions { reason } if reason.contains("kappa")),
             "{bad}: {err:?}"
         );
     }
@@ -379,7 +388,7 @@ fn f84_needs_kappa_and_kappa_is_only_for_f84() {
     conf.gtr_rates = Some(HKY.to_vec());
     assert!(matches!(
         distance_matrix(conf).unwrap_err(),
-        NJError::InvalidMatrix { .. }
+        NJError::InvalidModelOptions { .. }
     ));
 }
 
@@ -465,7 +474,10 @@ fn empirical_gtr_needs_no_options_and_agrees_with_ml_on_a_long_low_divergence_pa
             opts.1,
         ))
         .unwrap_err();
-        assert!(matches!(err, NJError::InvalidMatrix { .. }), "{err:?}");
+        assert!(
+            matches!(err, NJError::InvalidModelOptions { .. }),
+            "{err:?}"
+        );
     }
 }
 
@@ -579,14 +591,14 @@ fn hky_takes_optional_frequencies_runs_nj_and_validates_its_options() {
     let missing =
         distance_matrix(kappa_conf(msa.clone(), SubstitutionModel::Hky, None)).unwrap_err();
     assert!(
-        matches!(&missing, NJError::InvalidMatrix { reason } if reason.contains("kappa")),
+        matches!(&missing, NJError::InvalidModelOptions { reason } if reason.contains("kappa")),
         "{missing:?}"
     );
     for bad in [-1.0, f64::NAN, f64::INFINITY] {
         let err = distance_matrix(kappa_conf(msa.clone(), SubstitutionModel::Hky, Some(bad)))
             .unwrap_err();
         assert!(
-            matches!(&err, NJError::InvalidMatrix { reason } if reason.contains("kappa")),
+            matches!(&err, NJError::InvalidModelOptions { reason } if reason.contains("kappa")),
             "{bad}: {err:?}"
         );
     }
@@ -594,7 +606,7 @@ fn hky_takes_optional_frequencies_runs_nj_and_validates_its_options() {
     stray.gtr_rates = Some(HKY.to_vec());
     assert!(matches!(
         distance_matrix(stray).unwrap_err(),
-        NJError::InvalidMatrix { .. }
+        NJError::InvalidModelOptions { .. }
     ));
     let protein = vec![
         seq("a", "ARNDCQEGHILKMFPSTWYV"),

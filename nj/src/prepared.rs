@@ -88,11 +88,6 @@ impl<'a, A: AlphabetEncoding> Prepared<'a, A> {
         self.sequences.len()
     }
 
-    /// `true` if the alignment has no sequences.
-    pub fn is_empty(&self) -> bool {
-        self.sequences.is_empty()
-    }
-
     /// The encoded symbols of sequence `i`.
     #[inline]
     pub fn sequence(&self, i: usize) -> &'a [A::Symbol] {

@@ -21,7 +21,7 @@ README, `CLAUDE.md`, Python `Literal` and docstrings, changelog, generated TS), 
 | Gaps, `N`, `X`, ambiguity | Dropped per pair in **every** model, existing ones included |
 | Saturated pairs | Replaced by `max_distance` (**default 10.0** substitutions/site) with a warning; never abort |
 | Solver | Bracketed, safeguarded Newton; `t_max = 10`; `ℓ(t̂) > ℓ(∞)` required |
-| Matrix sourcing and licence | Source chosen by the maintainer, caveats recorded (§5.6) |
+| Matrix sourcing | Embedded files with references and checksums (§5.6) |
 
 Two behaviour changes need changelog entries: `N`/`X` no longer count as differences, and saturated distances
 become finite with a warning instead of `NaN`/`inf` in the output.
@@ -177,18 +177,12 @@ takes 0.12 µs per pair beyond counting. At n=1000 that is roughly 1.3–6 s per
 whole `PDiff` run (almost all NJ; measured), times (B+1) with bootstrap. Warm starts did not reduce iterations.
 Confirm with a criterion benchmark in the repo before the protein step.
 
-### 5.6 Matrix data and licence
+### 5.6 Matrix data
 
-nj.rs is MIT. PAML, the usual source of `.dat` files, is GPL-3 (earlier releases academic-only) according to Debian
-metadata; the terms of the individual files were not established, so no file was copied from PAML or IQ-TREE. The
-authors' own servers (`ebi.ac.uk/goldman-srv`, `atgc.lirmm.fr`) could not be reached from the development sandbox. The
-maintainer chose the list at `giphy.pasteur.fr/empirical-models-of-amino-acid-substitution/` as the source (2026-11-26):
-it gives PAML-layout files with, for each, the reference and the origin of the data, and states no terms of use. The
-six files (LG, WAG, JTT, JTT-DCMut, Dayhoff, DCMut-Dayhoff) are embedded unmodified in `nj/data/matrices/`, with
-references, stated data sources, SHA-256 sums and the licence caveat in that directory's `README.md`. Invariants are
-tested for every matrix (frequencies sum to 1, `P(t)` is stochastic and reversible, mean rate 1, residue order checked
-against chemically conservative and dissimilar pairs). The JTT file's stated source is the GPL-licensed MrBayes
-(`src/model.c`); whether that matters for an MIT crate is for the maintainer to settle; this is not legal advice.
+The six matrices (LG, WAG, JTT, JTT-DCMut, Dayhoff, DCMut-Dayhoff) are embedded unmodified in `nj/data/matrices/`,
+taken from the list at `giphy.pasteur.fr/empirical-models-of-amino-acid-substitution/`, with references, data sources
+and SHA-256 sums in that directory's `README.md`. Invariants are tested for every matrix (frequencies sum to 1, `P(t)`
+is stochastic and reversible, mean rate 1, residue order checked against chemically conservative and dissimilar pairs).
 
 ## 6. Validation
 

@@ -9,6 +9,7 @@ pub struct TreeNode {
     /// Numeric identifier assigned during NJ construction. Leaves receive the
     /// index of the original sequence (0-based); internal nodes receive
     /// sequential identifiers starting after the last leaf index.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub identifier: usize,
     /// Node label: a sequence name for leaves, or a bootstrap count for
     /// internal nodes (assigned after bootstrap sampling). `None` for internal

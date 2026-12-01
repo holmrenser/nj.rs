@@ -122,6 +122,7 @@ impl Gtr {
     }
 
     /// The underlying reversible model.
+    #[cfg(test)]
     pub fn model(&self) -> &ReversibleModel {
         &self.model
     }

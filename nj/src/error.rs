@@ -6,6 +6,7 @@ use std::fmt;
 
 /// Errors that can occur during Neighbor-Joining analysis.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum NJError {
     /// The input MSA contains no sequences.
     EmptyMsa,
@@ -31,9 +32,9 @@ pub enum NJError {
     InvalidPInvar { value: f64 },
     /// `max_distance` is not finite and positive.
     InvalidMaxDistance { value: f64 },
-    /// The `matrix` option is missing for the `Custom` model, given for another model, or is not
-    /// a valid reversible rate matrix (see [`crate::reversible::ReversibleModel::from_paml`]).
-    InvalidMatrix { reason: String },
+    /// A model option (`matrix`, `gtr_rates`, `base_frequencies`, `kappa`) is missing for its
+    /// model, given for another model, or invalid.
+    InvalidModelOptions { reason: String },
     /// An internal NJ algorithm failure (should be unreachable for valid input).
     AlgorithmFailure(String),
     /// Failed to collect entropy from the OS PRNG (bootstrap only).
@@ -58,7 +59,7 @@ impl NJError {
             NJError::InvalidGammaShape { .. } => "InvalidGammaShape",
             NJError::InvalidPInvar { .. } => "InvalidPInvar",
             NJError::InvalidMaxDistance { .. } => "InvalidMaxDistance",
-            NJError::InvalidMatrix { .. } => "InvalidMatrix",
+            NJError::InvalidModelOptions { .. } => "InvalidModelOptions",
             NJError::AlgorithmFailure(_) => "AlgorithmFailure",
             NJError::RngError(_) => "RngError",
             NJError::ParseError(_) => "ParseError",
@@ -98,7 +99,7 @@ impl fmt::Display for NJError {
                 f,
                 "max_distance must be a finite positive number, got {value}"
             ),
-            NJError::InvalidMatrix { reason } => write!(f, "Invalid substitution matrix: {reason}"),
+            NJError::InvalidModelOptions { reason } => write!(f, "Invalid model options: {reason}"),
             NJError::AlgorithmFailure(msg) => write!(f, "NJ algorithm failure: {msg}"),
             NJError::RngError(msg) => write!(f, "RNG error: {msg}"),
             NJError::ParseError(msg) => write!(f, "FASTA parse error: {msg}"),

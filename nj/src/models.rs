@@ -93,6 +93,7 @@ impl<A: AlphabetEncoding, M: ModelCalculation<A>> DistanceModel<A> for Static<M>
 
 /// Distance between two aligned sequences under model `M`.
 #[inline(always)]
+#[cfg(test)]
 pub fn pairwise_distance_with<M, A>(s1: &[A::Symbol], s2: &[A::Symbol], rates: RateHet) -> f64
 where
     M: ModelCalculation<A>,
@@ -103,6 +104,7 @@ where
 
 /// [`pairwise_distance_with`] without rate variation.
 #[inline(always)]
+#[cfg(test)]
 pub fn pairwise_distance<M, A>(s1: &[A::Symbol], s2: &[A::Symbol]) -> f64
 where
     M: ModelCalculation<A>,
@@ -364,6 +366,7 @@ impl ModelCalculation<DNA> for Tamura {
 #[derive(Clone, Debug, Default, ts_rs::TS, Serialize, Deserialize)]
 #[ts(export, export_to = "../../wasm/types/lib_types.ts")]
 #[cfg_attr(feature = "cli", derive(clap::ValueEnum))]
+#[non_exhaustive]
 pub enum SubstitutionModel {
     /// p-distance: proportion of differing sites (DNA, protein).
     #[default]

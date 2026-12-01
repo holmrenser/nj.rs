@@ -29,23 +29,13 @@ mod _nj_py {
             | NJError::InvalidGammaShape { .. }
             | NJError::InvalidPInvar { .. }
             | NJError::InvalidMaxDistance { .. }
-            | NJError::InvalidMatrix { .. }
+            | NJError::InvalidModelOptions { .. }
             | NJError::ParseError(_) => PyValueError::new_err(msg),
-            NJError::AlgorithmFailure(_) | NJError::RngError(_) => PyRuntimeError::new_err(msg),
+            _ => PyRuntimeError::new_err(msg),
         }
     }
 
-    /// Run Neighbor-Joining and return a result dict.
-    ///
-    /// `config` must be a dict matching the shape described in the module
-    /// documentation. `on_event`, if provided, is called with a dict for each
-    /// algorithm event. See the module documentation for the dict shapes.
-    /// Raises `ValueError` if the config is malformed or if the NJ algorithm
-    /// fails (e.g. incompatible model for the detected alphabet).
-    ///
-    /// The returned dict always has a `"newick"` key. It also has a
-    /// `"distance_matrix"` key when `include_distance_matrix` is `True`, and
-    /// an `"average_distance"` key when `include_average_distance` is `True`.
+    /// Runs neighbor-joining on an `NJConfig` dict; `on_event` receives event dicts.
     #[pyfunction]
     #[pyo3(signature = (py_config, on_event=None))]
     fn nj(

@@ -5,10 +5,11 @@ use std::collections::HashMap;
 
 use crate::alphabet::AlphabetEncoding;
 use crate::bootstrap::{add_bootstrap_to_tree, bootstrap_clade_counts};
-use crate::config::{MSA, NJResult};
+use crate::config::NJResult;
 use crate::distance_matrix::DistanceResult;
 use crate::event::{LogLevel, NJEvent};
 use crate::models::{DistanceModel, RateHet};
+use crate::msa::MSA;
 
 /// A Rayon pool with `num_threads` workers (default: one per logical CPU).
 #[cfg(feature = "parallel")]
@@ -212,7 +213,7 @@ macro_rules! dispatch_run {
         let fail = $crate::error::NJError::AlgorithmFailure;
         match alphabet {
             $crate::alphabet::Alphabet::DNA => {
-                let msa = $crate::config::MSA::<$crate::alphabet::DNA>::try_from_pairs($pairs).map_err(fail)?;
+                let msa = $crate::msa::MSA::<$crate::alphabet::DNA>::try_from_pairs($pairs).map_err(fail)?;
                 match model {
                     Sm::PDiff => $run(msa, &Static::<$crate::models::PDiff>::new(), $($arg),*).map_err(fail),
                     Sm::JukesCantor => $run(msa, &Static::<$crate::models::JukesCantor>::new(), $($arg),*).map_err(fail),
@@ -222,20 +223,20 @@ macro_rules! dispatch_run {
                     Sm::Hky => {
                         let kappa = opts.kappa.expect("validate_model_options guarantees kappa for Hky");
                         let hky = $crate::gtr::Gtr::hky_from_alignment(kappa, opts.base_frequencies, &msa)
-                            .map_err(|reason| $crate::error::NJError::InvalidMatrix { reason })?;
+                            .map_err(|reason| $crate::error::NJError::InvalidModelOptions { reason })?;
                         $run(msa, &hky, $($arg),*).map_err(fail)
                     }
                     Sm::F84 => {
                         let kappa = opts.kappa.expect("validate_model_options guarantees kappa for F84");
                         let f84 = $crate::gtr::Gtr::f84_from_alignment(kappa, opts.base_frequencies, &msa)
-                            .map_err(|reason| $crate::error::NJError::InvalidMatrix { reason })?;
+                            .map_err(|reason| $crate::error::NJError::InvalidModelOptions { reason })?;
                         $run(msa, &f84, $($arg),*).map_err(fail)
                     }
                     Sm::EmpiricalGtr => $run(msa, &Static::<$crate::gtr::EmpiricalGtr>::new(), $($arg),*).map_err(fail),
                     Sm::Gtr => {
                         let rates = opts.gtr_rates.expect("validate_model_options guarantees gtr_rates for Gtr");
                         let gtr = $crate::gtr::Gtr::from_alignment(rates, opts.base_frequencies, &msa)
-                            .map_err(|reason| $crate::error::NJError::InvalidMatrix { reason })?;
+                            .map_err(|reason| $crate::error::NJError::InvalidModelOptions { reason })?;
                         $run(msa, &gtr, $($arg),*).map_err(fail)
                     }
                     Sm::Poisson
@@ -253,7 +254,7 @@ macro_rules! dispatch_run {
                 }
             }
             $crate::alphabet::Alphabet::Protein => {
-                let msa = $crate::config::MSA::<$crate::alphabet::Protein>::try_from_pairs($pairs).map_err(fail)?;
+                let msa = $crate::msa::MSA::<$crate::alphabet::Protein>::try_from_pairs($pairs).map_err(fail)?;
                 match model {
                     Sm::Poisson => $run(msa, &Static::<$crate::models::Poisson>::new(), $($arg),*).map_err(fail),
                     Sm::KimuraProtein => $run(msa, &Static::<$crate::models::KimuraProtein>::new(), $($arg),*).map_err(fail),
@@ -267,7 +268,7 @@ macro_rules! dispatch_run {
                     Sm::Custom => {
                         let text = opts.matrix.expect("validate_model_options guarantees the matrix for Custom");
                         let custom = $crate::empirical::CustomProtein::from_paml(text)
-                            .map_err(|reason| $crate::error::NJError::InvalidMatrix { reason })?;
+                            .map_err(|reason| $crate::error::NJError::InvalidModelOptions { reason })?;
                         $run(msa, &custom, $($arg),*).map_err(fail)
                     }
                     Sm::JukesCantor

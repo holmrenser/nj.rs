@@ -6,7 +6,7 @@
 //! `cargo bench -p nj --features parallel` to measure the Rayon-parallel paths.
 
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
-use nj::models::SubstitutionModel;
+use nj::SubstitutionModel;
 use nj::{DistConfig, NJConfig, SequenceObject, distance_matrix, nj as run_nj};
 use std::hint::black_box;
 

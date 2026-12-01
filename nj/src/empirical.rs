@@ -52,17 +52,6 @@ impl CustomProtein {
             model: ReversibleModel::from_paml(text, 20)?,
         })
     }
-
-    /// Wraps an existing 20-state model.
-    pub fn new(model: ReversibleModel) -> Result<Self, String> {
-        if model.n_states() != 20 {
-            return Err(format!(
-                "a protein model needs 20 states, got {}",
-                model.n_states()
-            ));
-        }
-        Ok(Self { model })
-    }
 }
 
 impl DistanceModel<Protein> for CustomProtein {

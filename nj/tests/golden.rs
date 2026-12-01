@@ -6,7 +6,7 @@
 //! regression guard whose Newick string was captured from the verified
 //! implementation and whose topology/leaf set is checked structurally below.
 
-use nj::models::SubstitutionModel;
+use nj::SubstitutionModel;
 use nj::{NJConfig, SequenceObject, nj as run_nj};
 
 fn config(pairs: &[(&str, &str)], model: SubstitutionModel) -> NJConfig {

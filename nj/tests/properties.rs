@@ -5,7 +5,7 @@
 //! zero diagonal, non-negative (or saturated) entries, and an NJ tree that
 //! preserves the full input leaf set.
 
-use nj::models::SubstitutionModel;
+use nj::SubstitutionModel;
 use nj::{DistConfig, NJConfig, SequenceObject, distance_matrix, nj as run_nj};
 use proptest::prelude::*;
 

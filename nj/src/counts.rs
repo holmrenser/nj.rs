@@ -132,6 +132,7 @@ impl ProteinCounts {
     }
 
     /// Number of columns where both sequences have a residue.
+    #[cfg(test)]
     pub fn n_comparable(&self) -> usize {
         self.f.iter().map(|&c| c as usize).sum()
     }

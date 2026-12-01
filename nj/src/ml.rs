@@ -827,11 +827,8 @@ mod tests {
 
     #[test]
     fn test_the_newton_stopping_rule_keeps_the_distance_and_the_saturation_decision() {
-        // The fast rule stops at a Newton step of at most NEWTON_TOL·t and leaves a relative error of
-        // about 3·NEWTON_TOL² = 3·10⁻⁹. The reference stops at a step of 10⁻⁷, which leaves about
-        // 10⁻¹⁴ and, unlike stopping at 10⁻⁸ or lower, never evaluates the slope where its noise
-        // (a few ulps) is as large as the step. Both state counts, with and without rate variation.
-        const REFERENCE_TOL: f64 = 1e-7;
+        // The fast rule (a Newton step of at most NEWTON_TOL·t) against the strict rule
+        // (newton_tol = 0), for both state counts, with and without rate variation.
         let mut rng = Rng(0x5EED_0080);
         let hets = [
             RateHet::NONE,

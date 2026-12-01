@@ -9,7 +9,7 @@
 //! recomputed "DCMut" matrices of Kosiol and Goldman (2005), `JttDcmut` and `DayhoffDcmut`; the original
 //! `Jtt` and `Dayhoff` files differ from `protdist` by a few tenths of a percent, so they are not used here.
 
-use nj::models::SubstitutionModel;
+use nj::SubstitutionModel;
 use nj::{DistConfig, SequenceObject, distance_matrix};
 
 const SEQUENCES: [&str; 5] = [

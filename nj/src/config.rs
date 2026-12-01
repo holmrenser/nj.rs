@@ -3,7 +3,6 @@
 pub use crate::alphabet::Alphabet;
 pub use crate::distance_matrix::DistanceResult;
 pub use crate::models::SubstitutionModel;
-pub use crate::msa::MSA;
 use serde::{Deserialize, Serialize};
 
 /// Default for [`NJConfig::max_distance`], in substitutions per site.

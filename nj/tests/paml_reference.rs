@@ -17,7 +17,7 @@
 //! The five sequences have 200 sites, a composition skewed towards A and T, a 70:30 transition
 //! bias in the substitutions and 5% to 29% of their sites substituted from a common base sequence.
 
-use nj::models::SubstitutionModel;
+use nj::SubstitutionModel;
 use nj::{DistConfig, SequenceObject, distance_matrix};
 
 const SEQUENCES: [&str; 5] = [

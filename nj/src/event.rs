@@ -7,6 +7,7 @@ use crate::alphabet::Alphabet;
 /// Log severity level for [`NJEvent::Log`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ts_rs::TS)]
 #[ts(export, export_to = "../../wasm/types/lib_types.ts")]
+#[non_exhaustive]
 pub enum LogLevel {
     Info,
     Warning,
@@ -18,6 +19,7 @@ pub enum LogLevel {
 #[derive(Clone, Debug, Serialize, ts_rs::TS)]
 #[ts(export, export_to = "../../wasm/types/lib_types.ts")]
 #[serde(tag = "type")]
+#[non_exhaustive]
 pub enum NJEvent {
     /// The MSA passed validation. Fired after input sequences are checked.
     MsaValidated { n_sequences: usize, n_sites: usize },

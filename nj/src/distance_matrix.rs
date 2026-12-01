@@ -1,8 +1,10 @@
 //! Pairwise distance matrices.
 
-use crate::MSA;
 use crate::alphabet::AlphabetEncoding;
-use crate::models::{DistanceModel, ModelCalculation, RateHet, Static};
+use crate::models::{DistanceModel, RateHet};
+#[cfg(test)]
+use crate::models::{ModelCalculation, Static};
+use crate::msa::MSA;
 use crate::nj::NJState;
 use crate::prepared::Prepared;
 use crate::tree::TreeNode;
@@ -61,6 +63,7 @@ impl DistMat {
     }
 
     /// Sets the distance between nodes i and j.
+    #[cfg(test)]
     pub fn set(&mut self, i: usize, j: usize, val: f64) {
         if i != j {
             let index = self.idx(i, j);
@@ -90,6 +93,7 @@ impl DistMat {
     }
 
     /// Distance matrix of an MSA under model `M` (parallel with the `parallel` feature).
+    #[cfg(test)]
     pub fn from_msa<M, A>(msa: &MSA<A>, rates: RateHet) -> DistMat
     where
         M: ModelCalculation<A> + Send + Sync,

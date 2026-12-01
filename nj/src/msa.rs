@@ -2,7 +2,9 @@
 
 use crate::alphabet::AlphabetEncoding;
 use crate::distance_matrix::DistMat;
-use crate::models::{DistanceModel, ModelCalculation, RateHet};
+#[cfg(test)]
+use crate::models::ModelCalculation;
+use crate::models::{DistanceModel, RateHet};
 use nanorand::{Rng, WyRand};
 use std::collections::HashMap;
 
@@ -39,11 +41,13 @@ impl<A: AlphabetEncoding> MSA<A> {
     }
 
     /// Checks if the MSA is empty.
+    #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.sequences.is_empty()
     }
 
     /// Returns the number of sequences in the MSA.
+    #[cfg(test)]
     pub fn len(&self) -> usize {
         self.sequences.len()
     }
@@ -101,6 +105,7 @@ impl<A: AlphabetEncoding> MSA<A> {
     }
 
     /// Creates an MSA from raw sequences, assigning `Seq0`, `Seq1`, … as identifiers.
+    #[cfg(test)]
     pub fn from_unnamed_sequences(sequences: Vec<String>) -> Result<Self, String> {
         let mut msa = MSA::new();
         for (i, seq) in sequences.into_iter().enumerate() {
@@ -147,6 +152,7 @@ impl<A: AlphabetEncoding> MSA<A> {
     /// the alphabet: DNA models (`JukesCantor`, `Kimura2P`, `PDiff`) for
     /// `MSA::<DNA>`, and protein models (`Poisson`, `PDiff`) for
     /// `MSA::<Protein>`. Pass [`RateHet::NONE`] for the classic, uncorrected models.
+    #[cfg(test)]
     pub fn into_dist<M>(&self, rates: RateHet) -> DistMat
     where
         M: ModelCalculation<A> + Send + Sync,

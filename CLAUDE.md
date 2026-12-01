@@ -78,7 +78,7 @@ FASTA / SequenceObject list
 
 ### Public API
 
-`nj(NJConfig, Option<Box<dyn Fn(NJEvent)>>) -> Result<NJResult, NJError>`, `distance_matrix(DistConfig)` and `average_distance(DistConfig)` in `lib.rs` are the entry points for all three targets. The configs implement `Default`. `lib.rs` holds only these, re-exports and tests:
+`nj(NJConfig, Option<Box<dyn Fn(NJEvent)>>) -> Result<NJResult, NJError>`, `distance_matrix(DistConfig)` and `average_distance(DistConfig)` in `lib.rs` are the entry points for all three targets. The configs implement `Default`. All modules are private: the public API is exactly what `lib.rs` re-exports, and the public enums are `#[non_exhaustive]`. Items used only by unit tests are `#[cfg(test)]`. `lib.rs` holds only the entry points, re-exports and tests:
 
 | Module | Purpose |
 |---|---|

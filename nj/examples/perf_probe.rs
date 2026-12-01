@@ -8,7 +8,7 @@
 //! (their difference) and, if requested, a bootstrap run. Models: pdiff, jc, k2p, tn, tamura, gtr, hky, f84, empirical-gtr (DNA); PROBE_GAMMA / PROBE_PINV set rate variation;
 //! pdiff, poisson, kimura-protein (protein). Best of `reps` (default 3).
 
-use nj::models::SubstitutionModel as M;
+use nj::SubstitutionModel as M;
 use nj::{DistConfig, NJConfig, SequenceObject, distance_matrix, nj as run_nj};
 use std::time::Instant;
 

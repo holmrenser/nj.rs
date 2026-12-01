@@ -4,9 +4,9 @@ use bitvec::prelude::{BitVec, Lsb0, bitvec};
 use std::collections::{HashMap, HashSet};
 
 use crate::alphabet::AlphabetEncoding;
-use crate::config::MSA;
 use crate::event::NJEvent;
 use crate::models::{DistanceModel, RateHet};
+use crate::msa::MSA;
 use crate::tree::{NameOrSupport, TreeNode};
 
 /// Fills `out` with the leaf indices of all taxa in the subtree rooted at `node`.
