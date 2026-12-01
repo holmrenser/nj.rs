@@ -1,6 +1,6 @@
 # How nj.rs estimates evolutionary distances
 
-## Summary (README-ready)
+## Summary
 
 nj.rs is a **distance method**: it first estimates an evolutionary distance for every pair of
 sequences, then fits a tree to that matrix with neighbor-joining (NJ). The distance between two
@@ -16,8 +16,8 @@ are solved numerically for the same quantity. The resulting tree is an NJ tree, 
 With a correct model, ML distances converge to the true path lengths as sequences get longer, and
 NJ recovers the true topology once all distances are accurate enough (Atteson 1999) [12].
 
-Planned extensions (GTR, empirical protein matrices, a model registry) are described in
-[`docs/design/substitution-models.md`](../design/substitution-models.md).
+The models themselves are listed in [`models.md`](../models.md); design decisions are in
+[`design/substitution-models.md`](../design/substitution-models.md).
 
 ## 1. What is being estimated
 

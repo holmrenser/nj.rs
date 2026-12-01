@@ -7,10 +7,8 @@ export type NJEventCallback = (event: NJEvent) => void;
 /**
  * Infers a Neighbor-Joining phylogenetic tree from a multiple sequence alignment.
  *
- * The alphabet (DNA vs. protein) is auto-detected from the sequences.
- * `config.substitution_model` must be compatible with the detected alphabet:
- * - DNA: `"PDiff"`, `"JukesCantor"`, `"Kimura2P"`
- * - Protein: `"PDiff"`, `"Poisson"`
+ * The alphabet (DNA vs. protein) is auto-detected from the sequences, and
+ * `config.substitution_model` must fit it (see `SubstitutionModel`).
  *
  * @param config - Alignment and run settings. All sequences in `config.msa`
  *   must have the same non-zero length. Set `config.n_bootstrap_samples` to

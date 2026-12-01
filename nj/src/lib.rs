@@ -946,3 +946,7 @@ mod parallel_tests {
         assert_eq!(last.load(Ordering::SeqCst), n);
     }
 }
+
+#[cfg(doctest)]
+#[doc = include_str!("../../README.md")]
+struct ReadmeDoctests;

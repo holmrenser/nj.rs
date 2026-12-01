@@ -1,5 +1,6 @@
 //! WebAssembly bindings: thin wrappers that convert JS objects to and from
-//! [`nj::NJConfig`], [`nj::DistConfig`] and their results. Errors are thrown as strings.
+//! [`nj::NJConfig`], [`nj::DistConfig`] and their results. Errors are thrown as `Error`
+//! objects whose `name` is the error code.
 
 use js_sys::Function;
 use nj::{

@@ -15,6 +15,16 @@ jobs:
       - uses: actions/checkout@v4
       - run: bash scripts/check-versions.sh
 
+  fmt:
+    name: Formatting
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all --check
+
   rust:
     name: Rust tests (${{ matrix.rust }})
     runs-on: ubuntu-latest
