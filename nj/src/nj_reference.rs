@@ -206,4 +206,3 @@ impl<'a> NJState<'a> {
         ))
     }
 }
-

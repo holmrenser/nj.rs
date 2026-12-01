@@ -69,10 +69,10 @@ pub mod ml;
 pub mod models;
 pub mod msa;
 pub mod nj;
-pub mod prepared;
-pub mod reversible;
 #[cfg(test)]
 mod nj_reference;
+pub mod prepared;
+pub mod reversible;
 pub mod tree;
 
 mod bootstrap;
@@ -142,8 +142,12 @@ pub fn nj(conf: NJConfig, on_event: Option<Box<dyn Fn(NJEvent)>>) -> Result<NJRe
     let rates = validate_rate_params(conf.gamma_shape, conf.p_invar)?;
     let max_distance = validate_max_distance(conf.max_distance)?;
     let model = conf.substitution_model;
-    let (matrix, gtr_rates, base_frequencies, kappa) =
-        (conf.matrix, conf.gtr_rates, conf.base_frequencies, conf.kappa);
+    let (matrix, gtr_rates, base_frequencies, kappa) = (
+        conf.matrix,
+        conf.gtr_rates,
+        conf.base_frequencies,
+        conf.kappa,
+    );
     let opts = ModelOptions {
         matrix: matrix.as_deref(),
         gtr_rates: gtr_rates.as_deref(),
@@ -191,8 +195,12 @@ pub fn distance_matrix(conf: DistConfig) -> Result<DistanceResult, NJError> {
     let rates = validate_rate_params(conf.gamma_shape, conf.p_invar)?;
     let alphabet = conf.alphabet.unwrap_or_else(|| detect_alphabet(&conf.msa));
     let model = conf.substitution_model;
-    let (matrix, gtr_rates, base_frequencies, kappa) =
-        (conf.matrix, conf.gtr_rates, conf.base_frequencies, conf.kappa);
+    let (matrix, gtr_rates, base_frequencies, kappa) = (
+        conf.matrix,
+        conf.gtr_rates,
+        conf.base_frequencies,
+        conf.kappa,
+    );
     let opts = ModelOptions {
         matrix: matrix.as_deref(),
         gtr_rates: gtr_rates.as_deref(),
@@ -220,8 +228,12 @@ pub fn average_distance(conf: DistConfig) -> Result<f64, NJError> {
     let rates = validate_rate_params(conf.gamma_shape, conf.p_invar)?;
     let alphabet = conf.alphabet.unwrap_or_else(|| detect_alphabet(&conf.msa));
     let model = conf.substitution_model;
-    let (matrix, gtr_rates, base_frequencies, kappa) =
-        (conf.matrix, conf.gtr_rates, conf.base_frequencies, conf.kappa);
+    let (matrix, gtr_rates, base_frequencies, kappa) = (
+        conf.matrix,
+        conf.gtr_rates,
+        conf.base_frequencies,
+        conf.kappa,
+    );
     let opts = ModelOptions {
         matrix: matrix.as_deref(),
         gtr_rates: gtr_rates.as_deref(),
@@ -615,9 +627,15 @@ mod tests {
             result.newick
         );
         assert_eq!(warnings.len(), 1, "got {warnings:?}");
-        assert!(warnings[0].contains("6 sequence pair(s)"), "got {warnings:?}");
+        assert!(
+            warnings[0].contains("6 sequence pair(s)"),
+            "got {warnings:?}"
+        );
         assert!(warnings[0].contains("and 1 more"), "got {warnings:?}");
-        assert!(warnings[0].contains("max_distance = 10"), "got {warnings:?}");
+        assert!(
+            warnings[0].contains("max_distance = 10"),
+            "got {warnings:?}"
+        );
     }
 
     #[test]
@@ -655,7 +673,11 @@ mod tests {
 
     #[test]
     fn test_no_saturation_no_warning() {
-        let mut conf = nj_conf(&[("A", "ACGTACGT"), ("B", "ACGTACGA"), ("C", "ACGAACGA")], false, false);
+        let mut conf = nj_conf(
+            &[("A", "ACGTACGT"), ("B", "ACGTACGA"), ("C", "ACGAACGA")],
+            false,
+            false,
+        );
         conf.substitution_model = SubstitutionModel::JukesCantor;
         let (_, warnings) = run_collecting_warnings(conf);
         assert!(warnings.is_empty(), "got {warnings:?}");
@@ -671,9 +693,15 @@ mod tests {
             "{}",
             result.newick
         );
-        let replicate_warnings: Vec<_> = warnings.iter().filter(|w| w.contains("bootstrap")).collect();
+        let replicate_warnings: Vec<_> = warnings
+            .iter()
+            .filter(|w| w.contains("bootstrap"))
+            .collect();
         assert_eq!(replicate_warnings.len(), 1, "got {warnings:?}");
-        assert!(replicate_warnings[0].contains("10 of 10 bootstrap replicates"), "got {warnings:?}");
+        assert!(
+            replicate_warnings[0].contains("10 of 10 bootstrap replicates"),
+            "got {warnings:?}"
+        );
     }
 
     #[test]

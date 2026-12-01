@@ -39,7 +39,10 @@ pub fn parse_fasta(input: &str) -> Result<Vec<SequenceObject>, NJError> {
                         "sequence '{identifier}' has no sequence data"
                     )));
                 }
-                msa.push(SequenceObject { identifier, sequence: current_seq });
+                msa.push(SequenceObject {
+                    identifier,
+                    sequence: current_seq,
+                });
                 current_seq = String::new();
             }
         } else {
@@ -59,11 +62,16 @@ pub fn parse_fasta(input: &str) -> Result<Vec<SequenceObject>, NJError> {
                 "sequence '{identifier}' has no sequence data"
             )));
         }
-        msa.push(SequenceObject { identifier, sequence: current_seq });
+        msa.push(SequenceObject {
+            identifier,
+            sequence: current_seq,
+        });
     }
 
     if msa.is_empty() {
-        return Err(NJError::ParseError("input contains no FASTA sequences".into()));
+        return Err(NJError::ParseError(
+            "input contains no FASTA sequences".into(),
+        ));
     }
 
     // Alignment length check.

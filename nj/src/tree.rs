@@ -54,9 +54,13 @@ pub enum NameOrSupport {
 /// are intentionally left unquoted, following the common convention where an
 /// unquoted `_` is rendered as a space by Newick readers.)
 fn escape_newick_label(name: &str) -> String {
-    let needs_quoting = name
-        .chars()
-        .any(|c| c.is_whitespace() || matches!(c, '(' | ')' | '[' | ']' | '{' | '}' | '\'' | ',' | ':' | ';'));
+    let needs_quoting = name.chars().any(|c| {
+        c.is_whitespace()
+            || matches!(
+                c,
+                '(' | ')' | '[' | ']' | '{' | '}' | '\'' | ',' | ':' | ';'
+            )
+    });
     if needs_quoting {
         format!("'{}'", name.replace('\'', "''"))
     } else {
@@ -189,8 +193,12 @@ mod tests {
     fn test_internal_node_bootstrap_support_label() {
         let left = TreeNode::leaf(0, "A".into(), Some(0.1));
         let right = TreeNode::leaf(1, "B".into(), Some(0.2));
-        let root =
-            TreeNode::internal(2, Some([Box::new(left), Box::new(right)]), Some(0.0), Some(85));
+        let root = TreeNode::internal(
+            2,
+            Some([Box::new(left), Box::new(right)]),
+            Some(0.0),
+            Some(85),
+        );
         let newick = root.to_newick();
         assert!(newick.ends_with(")85;"), "got {newick}");
     }
@@ -212,8 +220,7 @@ mod tests {
         let b = TreeNode::leaf(1, "B".into(), Some(0.2));
         let ab = TreeNode::internal(3, Some([Box::new(a), Box::new(b)]), Some(0.3), None);
         let c = TreeNode::leaf(2, "C".into(), Some(0.4));
-        let root =
-            TreeNode::internal(4, Some([Box::new(ab), Box::new(c)]), Some(0.0), None);
+        let root = TreeNode::internal(4, Some([Box::new(ab), Box::new(c)]), Some(0.0), None);
         let newick = root.to_newick();
         assert!(newick.contains("A:0.100"), "got {newick}");
         assert!(newick.contains("B:0.200"), "got {newick}");

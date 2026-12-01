@@ -15,7 +15,10 @@ fn dna_alignment() -> impl Strategy<Value = Vec<SequenceObject>> {
     (3usize..=8, 8usize..=40).prop_flat_map(|(n_seqs, len)| {
         // Each column is one of A/C/G/T/- (gaps allowed, but never all-gap rows
         // since at least some non-gap bases appear with overwhelming probability).
-        let row = proptest::collection::vec(prop::sample::select(vec![b'A', b'C', b'G', b'T', b'-']), len);
+        let row = proptest::collection::vec(
+            prop::sample::select(vec![b'A', b'C', b'G', b'T', b'-']),
+            len,
+        );
         proptest::collection::vec(row, n_seqs).prop_map(|rows| {
             rows.into_iter()
                 .enumerate()

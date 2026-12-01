@@ -37,13 +37,21 @@ fn config(pairs: &[(&str, &str)], model: SubstitutionModel) -> NJConfig {
 #[test]
 fn golden_two_taxa_pdistance_is_exact() {
     // One difference (T vs A) over four sites → p = 0.25 → 0.125 per branch.
-    let result = run_nj(config(&[("A", "ACGT"), ("B", "ACGA")], SubstitutionModel::PDiff), None).unwrap();
+    let result = run_nj(
+        config(&[("A", "ACGT"), ("B", "ACGA")], SubstitutionModel::PDiff),
+        None,
+    )
+    .unwrap();
     assert_eq!(result.newick, "(A:0.125,B:0.125);");
 }
 
 #[test]
 fn golden_two_identical_taxa_zero_branches() {
-    let result = run_nj(config(&[("A", "ACGT"), ("B", "ACGT")], SubstitutionModel::PDiff), None).unwrap();
+    let result = run_nj(
+        config(&[("A", "ACGT"), ("B", "ACGT")], SubstitutionModel::PDiff),
+        None,
+    )
+    .unwrap();
     assert_eq!(result.newick, "(A:0.000,B:0.000);");
 }
 

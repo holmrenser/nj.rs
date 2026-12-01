@@ -475,7 +475,15 @@ mod main_tests {
         assert_eq!(args.base_frequencies, Some(vec![0.3, 0.2, 0.2, 0.3]));
         assert_eq!(args.input, Some(PathBuf::from("sequences.fasta")));
         // And the same with the file first.
-        let args = Args::try_parse_from(["nj", "sequences.fasta", "-m", "gtr", "--gtr-rates", "1,2,3,4,5,6"]).unwrap();
+        let args = Args::try_parse_from([
+            "nj",
+            "sequences.fasta",
+            "-m",
+            "gtr",
+            "--gtr-rates",
+            "1,2,3,4,5,6",
+        ])
+        .unwrap();
         assert_eq!(args.gtr_rates, Some(vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0]));
         assert_eq!(args.input, Some(PathBuf::from("sequences.fasta")));
     }
@@ -492,12 +500,20 @@ mod main_tests {
             gtr_rates: Some(vec![1.0, 2.0]),
             ..base_args(fixture("simple_dna.fasta"))
         };
-        assert!(run(wrong_length).unwrap_err().contains("6 exchangeabilities"));
+        assert!(
+            run(wrong_length)
+                .unwrap_err()
+                .contains("6 exchangeabilities")
+        );
         let stray = Args {
             gtr_rates: Some(vec![1.0; 6]),
             ..base_args(fixture("simple_dna.fasta"))
         };
-        assert!(run(stray).unwrap_err().contains("only used with the 'Gtr' model"));
+        assert!(
+            run(stray)
+                .unwrap_err()
+                .contains("only used with the 'Gtr' model")
+        );
         let protein = Args {
             substitution_model: SubstitutionModel::Gtr,
             gtr_rates: Some(vec![1.0; 6]),
@@ -545,7 +561,11 @@ mod main_tests {
             kappa: Some(2.0),
             ..base_args(fixture("simple_dna.fasta"))
         };
-        assert!(run(stray).unwrap_err().contains("only used with the 'F84' and 'Hky' models"));
+        assert!(
+            run(stray)
+                .unwrap_err()
+                .contains("only used with the 'F84' and 'Hky' models")
+        );
         // The empirical GTR distance takes no options; the tiny fixture may have saturated pairs, which
         // are capped, so the run succeeds either way.
         let empirical = Args {
@@ -612,6 +632,10 @@ mod main_tests {
             matrix: Some(matrix_file("1 2 3")),
             ..base_args(fixture("simple_protein.fasta"))
         };
-        assert!(run(malformed).unwrap_err().contains("Invalid substitution matrix"));
+        assert!(
+            run(malformed)
+                .unwrap_err()
+                .contains("Invalid substitution matrix")
+        );
     }
 }

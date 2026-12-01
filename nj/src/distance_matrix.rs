@@ -10,8 +10,8 @@
 use crate::MSA;
 use crate::alphabet::AlphabetEncoding;
 use crate::models::{DistanceModel, ModelCalculation, RateHet, Static};
-use crate::prepared::Prepared;
 use crate::nj::NJState;
+use crate::prepared::Prepared;
 use crate::tree::TreeNode;
 use serde::{Deserialize, Serialize};
 
@@ -139,7 +139,12 @@ impl DistMat {
     /// by every row of the block and the results are written in place (no per-pair
     /// intermediate vectors). With the `parallel` feature the blocks run on the Rayon
     /// thread pool.
-    pub fn from_prepared<A, D>(model: &D, data: &Prepared<'_, A>, names: Vec<String>, rates: RateHet) -> DistMat
+    pub fn from_prepared<A, D>(
+        model: &D,
+        data: &Prepared<'_, A>,
+        names: Vec<String>,
+        rates: RateHet,
+    ) -> DistMat
     where
         D: DistanceModel<A> + ?Sized,
         A: AlphabetEncoding + Sync,
@@ -189,7 +194,10 @@ impl DistMat {
         let matrix = (0..n)
             .map(|i| (0..n).map(|j| self.get(i, j)).collect())
             .collect();
-        DistanceResult { names: self.names, matrix }
+        DistanceResult {
+            names: self.names,
+            matrix,
+        }
     }
 
     /// Borrows `self` to produce a [`DistanceResult`] without consuming the matrix.
@@ -200,7 +208,10 @@ impl DistMat {
         let matrix = (0..n)
             .map(|i| (0..n).map(|j| self.get(i, j)).collect())
             .collect();
-        DistanceResult { names: self.names.clone(), matrix }
+        DistanceResult {
+            names: self.names.clone(),
+            matrix,
+        }
     }
 
     /// Returns the mean of all `n*(n-1)/2` unique pairwise distances.
@@ -306,7 +317,10 @@ mod tests {
         d.set(4, 0, f64::INFINITY);
         d.cap_non_finite(10.0);
         let newick = d.neighbor_joining().unwrap().to_newick();
-        assert!(!newick.contains("NaN") && !newick.contains("inf"), "{newick}");
+        assert!(
+            !newick.contains("NaN") && !newick.contains("inf"),
+            "{newick}"
+        );
     }
 
     /// Recursively collects the names of all leaf nodes in the given NJNode tree.
@@ -509,9 +523,16 @@ mod tests {
         }
     }
 
-    fn random_msa<A: AlphabetEncoding>(rng: &mut Rng, alphabet: &[u8], n: usize, len: usize) -> MSA<A> {
+    fn random_msa<A: AlphabetEncoding>(
+        rng: &mut Rng,
+        alphabet: &[u8],
+        n: usize,
+        len: usize,
+    ) -> MSA<A> {
         let pairs = (0..n).map(|i| {
-            let seq: String = (0..len).map(|_| alphabet[(rng.next() % alphabet.len() as u64) as usize] as char).collect();
+            let seq: String = (0..len)
+                .map(|_| alphabet[(rng.next() % alphabet.len() as u64) as usize] as char)
+                .collect();
             (format!("s{i}"), seq)
         });
         MSA::<A>::try_from_pairs(pairs).unwrap()
@@ -526,8 +547,13 @@ mod tests {
         let got = msa.into_dist::<M>(rates);
         for i in 0..msa.n_sequences {
             for j in 0..i {
-                let want = pairwise_distance_with::<M, A>(&msa.sequences[i], &msa.sequences[j], rates);
-                assert_eq!(got.get(i, j).to_bits(), want.to_bits(), "{what}: pair ({i},{j})");
+                let want =
+                    pairwise_distance_with::<M, A>(&msa.sequences[i], &msa.sequences[j], rates);
+                assert_eq!(
+                    got.get(i, j).to_bits(),
+                    want.to_bits(),
+                    "{what}: pair ({i},{j})"
+                );
             }
         }
     }
@@ -540,7 +566,13 @@ mod tests {
             for len in [1usize, 63, 64, 65, 200] {
                 let msa = random_msa::<DnaAlphabet>(&mut rng, b"ACGTACGTACGTACGTNR-", n, len);
                 let what = format!("n={n} len={len}");
-                for rates in [RateHet::NONE, RateHet { gamma_shape: Some(0.5), p_invar: 0.2 }] {
+                for rates in [
+                    RateHet::NONE,
+                    RateHet {
+                        gamma_shape: Some(0.5),
+                        p_invar: 0.2,
+                    },
+                ] {
                     assert_matches_reference::<PDiff, _>(&msa, rates, &what);
                     assert_matches_reference::<JukesCantor, _>(&msa, rates, &what);
                     assert_matches_reference::<Kimura2P, _>(&msa, rates, &what);
@@ -556,7 +588,8 @@ mod tests {
         let mut rng = Rng(0x0F0F_1234_5678_9ABC);
         for n in [1usize, 2, 16, 17, 40] {
             for len in [1usize, 65, 150] {
-                let msa = random_msa::<ProteinAlphabet>(&mut rng, b"ARNDCQEGHILKMFPSTWYVXX-", n, len);
+                let msa =
+                    random_msa::<ProteinAlphabet>(&mut rng, b"ARNDCQEGHILKMFPSTWYVXX-", n, len);
                 let what = format!("n={n} len={len}");
                 assert_matches_reference::<PDiff, _>(&msa, RateHet::NONE, &what);
                 assert_matches_reference::<Poisson, _>(&msa, RateHet::NONE, &what);

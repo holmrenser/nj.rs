@@ -40,8 +40,10 @@
 //! Throws a JS error string on failure.
 
 use js_sys::Function;
-use nj::{DistConfig, NJConfig, NJError, NJEvent, average_distance as lib_average_distance,
-         distance_matrix as lib_distance_matrix, nj as lib_nj};
+use nj::{
+    DistConfig, NJConfig, NJError, NJEvent, average_distance as lib_average_distance,
+    distance_matrix as lib_distance_matrix, nj as lib_nj,
+};
 use serde_wasm_bindgen::{from_value, to_value};
 use wasm_bindgen::prelude::*;
 

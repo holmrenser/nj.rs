@@ -38,7 +38,9 @@ where
     #[cfg(feature = "parallel")]
     {
         let pool = build_thread_pool(num_threads)?;
-        Ok(pool.install(|| msa.into_dist_with(model, rates)).into_result())
+        Ok(pool
+            .install(|| msa.into_dist_with(model, rates))
+            .into_result())
     }
     #[cfg(not(feature = "parallel"))]
     {

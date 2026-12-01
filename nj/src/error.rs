@@ -71,7 +71,11 @@ impl fmt::Display for NJError {
         match self {
             NJError::EmptyMsa => write!(f, "Input MSA is empty"),
             NJError::EmptySequence => write!(f, "Sequences must not be empty"),
-            NJError::SequenceLengthMismatch { expected, got, identifier } => write!(
+            NJError::SequenceLengthMismatch {
+                expected,
+                got,
+                identifier,
+            } => write!(
                 f,
                 "All sequences must have the same length. Expected {expected}, got {got} for '{identifier}'"
             ),

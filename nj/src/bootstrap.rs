@@ -177,7 +177,8 @@ where
                 (0..n_bootstrap_samples)
                     .into_par_iter()
                     .for_each_with(tx, |sender, _| {
-                        let result = run_one_replicate(model, msa, idx_map, n_taxa, rates, max_distance);
+                        let result =
+                            run_one_replicate(model, msa, idx_map, n_taxa, rates, max_distance);
                         // Ignore send errors: only occurs if receiver was dropped,
                         // which cannot happen while we are in the recv loop below.
                         let _ = sender.send(result);

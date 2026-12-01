@@ -53,8 +53,10 @@
 
 #[pyo3::pymodule]
 mod _nj_py {
-    use ::nj::{DistConfig, NJError, NJEvent, average_distance as lib_average_distance,
-               distance_matrix as lib_distance_matrix, nj as lib_nj};
+    use ::nj::{
+        DistConfig, NJError, NJEvent, average_distance as lib_average_distance,
+        distance_matrix as lib_distance_matrix, nj as lib_nj,
+    };
     use pyo3::exceptions::{PyRuntimeError, PyValueError};
     use pyo3::prelude::*;
     use serde_pyobject::{from_pyobject, to_pyobject};
@@ -95,9 +97,12 @@ mod _nj_py {
     /// an `"average_distance"` key when `include_average_distance` is `True`.
     #[pyfunction]
     #[pyo3(signature = (py_config, on_event=None))]
-    fn nj(py: Python<'_>, py_config: Bound<PyAny>, on_event: Option<Py<PyAny>>) -> PyResult<Py<PyAny>> {
-        let config =
-            from_pyobject(py_config).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    fn nj(
+        py: Python<'_>,
+        py_config: Bound<PyAny>,
+        on_event: Option<Py<PyAny>>,
+    ) -> PyResult<Py<PyAny>> {
+        let config = from_pyobject(py_config).map_err(|e| PyValueError::new_err(e.to_string()))?;
 
         let callback: Option<Box<dyn Fn(NJEvent)>> = on_event.map(|cb| {
             Box::new(move |event: NJEvent| {

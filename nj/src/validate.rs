@@ -21,8 +21,15 @@ pub(crate) struct ModelOptions<'a> {
 /// Checks that each option is present exactly for the model that uses it: `matrix` for `Custom`,
 /// `gtr_rates` for `Gtr` and `kappa` for `F84` and `Hky` (`base_frequencies` is optional for all three),
 /// and none for any other model.
-pub(crate) fn validate_model_options(model: &SubstitutionModel, opts: &ModelOptions<'_>) -> Result<(), NJError> {
-    let err = |reason: &str| Err(NJError::InvalidMatrix { reason: reason.to_string() });
+pub(crate) fn validate_model_options(
+    model: &SubstitutionModel,
+    opts: &ModelOptions<'_>,
+) -> Result<(), NJError> {
+    let err = |reason: &str| {
+        Err(NJError::InvalidMatrix {
+            reason: reason.to_string(),
+        })
+    };
     match model {
         SubstitutionModel::Custom => {
             if opts.matrix.is_none() {
@@ -31,17 +38,23 @@ pub(crate) fn validate_model_options(model: &SubstitutionModel, opts: &ModelOpti
         }
         SubstitutionModel::Gtr => {
             if opts.gtr_rates.is_none() {
-                return err("the 'Gtr' model needs its six exchangeabilities (AC, AG, AT, CG, CT, GT) in `gtr_rates`");
+                return err(
+                    "the 'Gtr' model needs its six exchangeabilities (AC, AG, AT, CG, CT, GT) in `gtr_rates`",
+                );
             }
         }
         SubstitutionModel::F84 => {
             if opts.kappa.is_none() {
-                return err("the 'F84' model needs its `kappa` (the extra transition rate; 0 is F81)");
+                return err(
+                    "the 'F84' model needs its `kappa` (the extra transition rate; 0 is F81)",
+                );
             }
         }
         SubstitutionModel::Hky => {
             if opts.kappa.is_none() {
-                return err("the 'Hky' model needs its `kappa` (the transition/transversion rate ratio)");
+                return err(
+                    "the 'Hky' model needs its `kappa` (the transition/transversion rate ratio)",
+                );
             }
         }
         _ => {}

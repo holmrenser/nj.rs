@@ -131,12 +131,8 @@ impl<'a> NJState<'a> {
         for _ in 0..(n - 2) {
             let (si, sj) = self.select_min_q_pair().ok_or("No pair found")?;
             let d_ij = self.dist.data[tri(si, sj)];
-            let (li, lj) = compute_branch_lengths(
-                d_ij,
-                self.row_sums[si],
-                self.row_sums[sj],
-                self.m,
-            );
+            let (li, lj) =
+                compute_branch_lengths(d_ij, self.row_sums[si], self.row_sums[sj], self.m);
             self.join_nodes(si, sj, li, lj);
             self.update_distances(si, sj, d_ij);
             self.retire(sj);
@@ -266,7 +262,11 @@ impl<'a> NJState<'a> {
     /// branches (`d/2` each), producing an unrooted-style midpoint root. The node
     /// with the smaller original index is the left child.
     fn final_join(mut self) -> Result<TreeNode, String> {
-        let (first, second) = if self.orig[0] < self.orig[1] { (0, 1) } else { (1, 0) };
+        let (first, second) = if self.orig[0] < self.orig[1] {
+            (0, 1)
+        } else {
+            (1, 0)
+        };
         let d_ij = self.dist.data[tri(0, 1)];
 
         let mut left = self.nodes[first].take().expect("node i exists");
@@ -422,12 +422,18 @@ mod tests {
         // Taxa that are copies of each other (zero distance, identical rows).
         let mut r = Rng(0xD0D0_0002);
         for n in 4..=40 {
-            let base: Vec<usize> = (0..n).map(|i| if r.next() % 3 == 0 && i > 0 { i - 1 } else { i }).collect();
+            let base: Vec<usize> = (0..n)
+                .map(|i| if r.next() % 3 == 0 && i > 0 { i - 1 } else { i })
+                .collect();
             let pos: Vec<f64> = (0..n).map(|_| r.unit() * 4.0).collect();
             assert_matches_reference(
                 matrix(n, |i, j| {
                     let (a, b) = (base[i], base[j]);
-                    if a == b { 0.0 } else { (pos[a] - pos[b]).abs() + 0.25 }
+                    if a == b {
+                        0.0
+                    } else {
+                        (pos[a] - pos[b]).abs() + 0.25
+                    }
                 }),
                 &format!("duplicates n={n}"),
             );

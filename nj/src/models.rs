@@ -904,7 +904,10 @@ mod tests {
         let alpha = 0.5_f64;
         let expected = 0.75 * alpha * ((1.0 - (4.0 / 3.0) * p).powf(-1.0 / alpha) - 1.0);
         let got = JukesCantor::distance(&dna!("ACGTA"), &dna!("AGGTC"), gamma(alpha));
-        assert!((got - expected).abs() < 1e-12, "got={got}, expected={expected}");
+        assert!(
+            (got - expected).abs() < 1e-12,
+            "got={got}, expected={expected}"
+        );
         // Gamma rate variation inflates the distance relative to the uniform-rate model.
         let plain = pairwise_distance::<JukesCantor, DNA>(&dna!("ACGTA"), &dna!("AGGTC"));
         assert!(got > plain, "gamma={got} should exceed plain JC={plain}");
@@ -930,7 +933,10 @@ mod tests {
         let scale = 1.0 - p_inv;
         let expected = scale * (-0.75 * (1.0 - (4.0 / 3.0) * (p / scale)).ln());
         let got = JukesCantor::distance(&dna!("ACGTA"), &dna!("AGGTC"), pinv(p_inv));
-        assert!((got - expected).abs() < 1e-12, "got={got}, expected={expected}");
+        assert!(
+            (got - expected).abs() < 1e-12,
+            "got={got}, expected={expected}"
+        );
     }
 
     #[test]
@@ -943,7 +949,10 @@ mod tests {
         let expected =
             0.5 * alpha * (arg1.powf(-1.0 / alpha) + 0.5 * arg2.powf(-1.0 / alpha) - 1.5);
         let got = Kimura2P::distance(&dna!("AATT"), &dna!("GCTT"), gamma(alpha));
-        assert!((got - expected).abs() < 1e-12, "got={got}, expected={expected}");
+        assert!(
+            (got - expected).abs() < 1e-12,
+            "got={got}, expected={expected}"
+        );
     }
 
     #[test]
@@ -958,7 +967,10 @@ mod tests {
             p_invar: p_inv,
         };
         let got = Poisson::distance(&protein!("ARND"), &protein!("ARNE"), rates);
-        assert!((got - expected).abs() < 1e-12, "got={got}, expected={expected}");
+        assert!(
+            (got - expected).abs() < 1e-12,
+            "got={got}, expected={expected}"
+        );
     }
 
     #[test]
@@ -1026,7 +1038,10 @@ mod tests {
     #[test]
     fn test_unknown_is_neither_match_nor_mismatch() {
         // One N against a base used to count as a difference.
-        assert_eq!(pairwise_distance::<PDiff, DNA>(&dna!("ACGTACGTAC"), &dna!("ACGTNCGTAC")), 0.0);
+        assert_eq!(
+            pairwise_distance::<PDiff, DNA>(&dna!("ACGTACGTAC"), &dna!("ACGTNCGTAC")),
+            0.0
+        );
         assert_eq!(
             pairwise_distance::<PDiff, Protein>(&protein!("ARNDCQEGHI"), &protein!("ARNDXQEGHI")),
             0.0
@@ -1044,10 +1059,18 @@ mod tests {
             x
         };
         for len in [0usize, 1, 5, 31, 32, 33, 100, 257] {
-            let s1: Vec<DnaSymbol> = (0..len).map(|_| DNA::encode(b"ACGTN-"[(next() % 6) as usize])).collect();
-            let s2: Vec<DnaSymbol> = (0..len).map(|_| DNA::encode(b"ACGTN-"[(next() % 6) as usize])).collect();
+            let s1: Vec<DnaSymbol> = (0..len)
+                .map(|_| DNA::encode(b"ACGTN-"[(next() % 6) as usize]))
+                .collect();
+            let s2: Vec<DnaSymbol> = (0..len)
+                .map(|_| DNA::encode(b"ACGTN-"[(next() % 6) as usize]))
+                .collect();
             let c = DnaCounts::from_symbols(&s1, &s2);
-            assert_eq!((c.n_diff(), c.n_comparable()), diff_and_comparable::<DNA>(&s1, &s2), "len {len}");
+            assert_eq!(
+                (c.n_diff(), c.n_comparable()),
+                diff_and_comparable::<DNA>(&s1, &s2),
+                "len {len}"
+            );
         }
     }
 }

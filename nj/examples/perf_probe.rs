@@ -36,7 +36,13 @@ fn synthetic(alphabet: &[u8], n: usize, l: usize, divergence: f64) -> Vec<Sequen
             identifier: format!("s{i}"),
             sequence: String::from_utf8(
                 base.iter()
-                    .map(|&c| if r.f() < divergence { alphabet[(r.next() % k) as usize] } else { c })
+                    .map(|&c| {
+                        if r.f() < divergence {
+                            alphabet[(r.next() % k) as usize]
+                        } else {
+                            c
+                        }
+                    })
                     .collect(),
             )
             .unwrap(),

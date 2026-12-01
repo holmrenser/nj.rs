@@ -93,10 +93,8 @@ impl AlphabetEncoding for DNA {
             b'N' | b'n' => DnaSymbol::N,
             b'-' => DnaSymbol::Gap,
             // IUPAC ambiguity codes: R Y S W K M B D H V — treat as N.
-            b'R' | b'r' | b'Y' | b'y' | b'S' | b's' | b'W' | b'w' | b'K' | b'k'
-            | b'M' | b'm' | b'B' | b'b' | b'D' | b'd' | b'H' | b'h' | b'V' | b'v' => {
-                DnaSymbol::N
-            }
+            b'R' | b'r' | b'Y' | b'y' | b'S' | b's' | b'W' | b'w' | b'K' | b'k' | b'M' | b'm'
+            | b'B' | b'b' | b'D' | b'd' | b'H' | b'h' | b'V' | b'v' => DnaSymbol::N,
             _ => DnaSymbol::N, // Treat unknowns as N
         }
     }
