@@ -1,13 +1,8 @@
-//! SIMD kernels, written once against [`fearless_simd`] (stable Rust, safe API, run-time
-//! dispatch to the widest instruction set the CPU offers) next to the scalar reference
-//! each one must reproduce.
+//! SIMD kernels on [`fearless_simd`] (run-time dispatch), each next to the scalar reference
+//! it must reproduce exactly.
 //!
-//! Each kernel is a generic function over `S: Simd` marked `#[simd]`, which makes the body
-//! inline into the dispatched, `target_feature`-enabled wrapper. Without that attribute
-//! the code is still correct but loses most of its speed.
-//!
-//! The `*_at` entry points take the [`Level`] explicitly so tests can run every backend
-//! (and the scalar fallback) on the same input.
+//! Kernels must be marked `#[simd]`, or they lose their inlining into the dispatched wrapper.
+//! The `*_at` entry points take the [`Level`] so tests can run every backend.
 
 use fearless_simd::{Level, Simd, dispatch, f64x4, prelude::*};
 use fearless_simd_macros::simd;
@@ -37,7 +32,12 @@ pub(crate) fn count_diff_comparable(a: &[u8], b: &[u8], n_states: u8) -> (usize,
 }
 
 #[inline]
-pub(crate) fn count_diff_comparable_at(level: Level, a: &[u8], b: &[u8], n_states: u8) -> (usize, usize) {
+pub(crate) fn count_diff_comparable_at(
+    level: Level,
+    a: &[u8],
+    b: &[u8],
+    n_states: u8,
+) -> (usize, usize) {
     dispatch!(level, simd => count_diff_comparable_impl(simd, a, b, n_states))
 }
 
@@ -46,7 +46,12 @@ pub(crate) fn count_diff_comparable_at(level: Level, a: &[u8], b: &[u8], n_state
 /// NEON has no movemask, so that conversion is emulated and costly. The counters are
 /// flushed to `usize` before they can overflow (`i8::MAX` steps).
 #[simd]
-fn count_diff_comparable_impl<S: Simd>(simd: S, a: &[u8], b: &[u8], n_states: u8) -> (usize, usize) {
+fn count_diff_comparable_impl<S: Simd>(
+    simd: S,
+    a: &[u8],
+    b: &[u8],
+    n_states: u8,
+) -> (usize, usize) {
     let n = a.len().min(b.len());
     let w = S::u8s::LEN;
     let limit = S::u8s::splat(simd, n_states);
@@ -64,8 +69,8 @@ fn count_diff_comparable_impl<S: Simd>(simd: S, a: &[u8], b: &[u8], n_states: u8
             let vb = S::u8s::from_slice(simd, &b[o..o + w]);
             let comparable = va.simd_lt(limit) & vb.simd_lt(limit);
             let diff = comparable & va.simd_ne(vb);
-            acc_c = acc_c - comparable.to_vector();
-            acc_d = acc_d - diff.to_vector();
+            acc_c -= comparable.to_vector();
+            acc_d -= diff.to_vector();
         }
         n_comparable += acc_c.as_slice().iter().map(|&x| x as usize).sum::<usize>();
         n_diff += acc_d.as_slice().iter().map(|&x| x as usize).sum::<usize>();
@@ -76,7 +81,6 @@ fn count_diff_comparable_impl<S: Simd>(simd: S, a: &[u8], b: &[u8], n_states: u8
     (n_diff + rd, n_comparable + rc)
 }
 
-
 /// Scalar reference for [`row_minima`]: for every row `r` in `1..m` of the packed lower
 /// triangle `data` (row `r` is `data[r(r-1)/2 .. r(r-1)/2 + r]`), the minimum over `t < r`
 /// of the Q criterion `scale·d[r][t] − (s[r] + s[t])`; returns the minimum over all rows.
@@ -85,16 +89,21 @@ fn count_diff_comparable_impl<S: Simd>(simd: S, a: &[u8], b: &[u8], n_states: u8
 /// Every element is computed with the same two separately rounded operations and `min`
 /// is exact, so the result does not depend on how a kernel vectorises the loop.
 #[cfg(test)]
-pub(crate) fn row_minima_scalar(data: &[f64], s: &[f64], m: usize, scale: f64, out: &mut [f64]) -> f64 {
+pub(crate) fn row_minima_scalar(
+    data: &[f64],
+    s: &[f64],
+    m: usize,
+    scale: f64,
+    out: &mut [f64],
+) -> f64 {
     let mut best = f64::INFINITY;
     out[0] = f64::INFINITY;
     for r in 1..m {
         let start = r * (r - 1) / 2;
         let (d, sr) = (&data[start..start + r], s[r]);
         let mut lanes = [f64::INFINITY; 4];
-        let (cd, cs) = (d.chunks_exact(4), s[..r].chunks_exact(4));
-        let (rd, rs) = (cd.remainder(), cs.remainder());
-        for (x, y) in cd.zip(cs) {
+        let ((cd, rd), (cs, rs)) = (d.as_chunks::<4>(), s[..r].as_chunks::<4>());
+        for (x, y) in cd.iter().zip(cs) {
             for l in 0..4 {
                 lanes[l] = lanes[l].min(scale * x[l] - (sr + y[l]));
             }
@@ -116,7 +125,14 @@ pub(crate) fn row_minima(data: &[f64], s: &[f64], m: usize, scale: f64, out: &mu
 }
 
 #[inline]
-pub(crate) fn row_minima_at(level: Level, data: &[f64], s: &[f64], m: usize, scale: f64, out: &mut [f64]) -> f64 {
+pub(crate) fn row_minima_at(
+    level: Level,
+    data: &[f64],
+    s: &[f64],
+    m: usize,
+    scale: f64,
+    out: &mut [f64],
+) -> f64 {
     dispatch!(level, simd => row_minima_impl(simd, data, s, m, scale, out))
 }
 
@@ -124,7 +140,14 @@ pub(crate) fn row_minima_at(level: Level, data: &[f64], s: &[f64], m: usize, sca
 /// multiply and the subtract stay separate operations (no fused multiply-add), so every
 /// element rounds exactly as in the scalar reference.
 #[simd]
-fn row_minima_impl<S: Simd>(simd: S, data: &[f64], s: &[f64], m: usize, scale: f64, out: &mut [f64]) -> f64 {
+fn row_minima_impl<S: Simd>(
+    simd: S,
+    data: &[f64],
+    s: &[f64],
+    m: usize,
+    scale: f64,
+    out: &mut [f64],
+) -> f64 {
     let w = S::f64s::LEN;
     let scale_v = S::f64s::splat(simd, scale);
     let inf = S::f64s::splat(simd, f64::INFINITY);
@@ -164,7 +187,6 @@ fn row_minima_impl<S: Simd>(simd: S, data: &[f64], s: &[f64], m: usize, scale: f
     }
     best
 }
-
 
 /// Scalar reference for [`plane_counts`]: the 4×4 pair-count table of two sequences from
 /// their bit-planes (`4 * words` words each, plane-major: plane `a` is `a[a*words..(a+1)*words]`).
@@ -237,7 +259,7 @@ fn plane_counts_impl<S: Simd>(simd: S, a: &[u64], b: &[u64], words: usize) -> [[
             ];
             for x in 0..4 {
                 for y in 0..4 {
-                    acc[x * 4 + y] = acc[x * 4 + y] + (av[x] & bv[y]).to_bytes().count_ones();
+                    acc[x * 4 + y] += (av[x] & bv[y]).to_bytes().count_ones();
                 }
             }
             k += l;
@@ -374,13 +396,24 @@ mod tests {
     fn test_count_diff_comparable_matches_scalar_at_every_level() {
         let mut rng = Rng(0x5EED_0001);
         // Lengths around vector widths (16/32/64) and beyond the 127-step counter flush.
-        let lengths = [0usize, 1, 15, 16, 17, 31, 32, 33, 63, 64, 65, 255, 1000, 2031, 2032, 2033, 8200, 20_000];
+        let lengths = [
+            0usize, 1, 15, 16, 17, 31, 32, 33, 63, 64, 65, 255, 1000, 2031, 2032, 2033, 8200,
+            20_000,
+        ];
         for n_states in [4u8, 20] {
             for &len in &lengths {
-                let a: Vec<u8> = (0..len).map(|_| (rng.next() % (n_states as u64 + 2)) as u8).collect();
+                let a: Vec<u8> = (0..len)
+                    .map(|_| (rng.next() % (n_states as u64 + 2)) as u8)
+                    .collect();
                 let b: Vec<u8> = a
                     .iter()
-                    .map(|&x| if rng.next() % 4 == 0 { (rng.next() % (n_states as u64 + 2)) as u8 } else { x })
+                    .map(|&x| {
+                        if rng.next().is_multiple_of(4) {
+                            (rng.next() % (n_states as u64 + 2)) as u8
+                        } else {
+                            x
+                        }
+                    })
                     .collect();
                 let want = count_diff_comparable_scalar(&a, &b, n_states);
                 for (name, level) in levels() {
@@ -401,16 +434,26 @@ mod tests {
             let data: Vec<f64> = (0..m * m.saturating_sub(1) / 2)
                 .map(|_| 0.05 + (rng.next() >> 11) as f64 / (1u64 << 53) as f64)
                 .collect();
-            let s: Vec<f64> = (0..m).map(|_| 5.0 + (rng.next() >> 11) as f64 / (1u64 << 53) as f64 * 40.0).collect();
+            let s: Vec<f64> = (0..m)
+                .map(|_| 5.0 + (rng.next() >> 11) as f64 / (1u64 << 53) as f64 * 40.0)
+                .collect();
             let scale = m.saturating_sub(2) as f64;
             let mut want = vec![0.0; m];
             let want_best = row_minima_scalar(&data, &s, m, scale, &mut want);
             for (name, level) in levels() {
                 let mut got = vec![0.0; m];
                 let got_best = row_minima_at(level, &data, &s, m, scale, &mut got);
-                assert_eq!(got_best.to_bits(), want_best.to_bits(), "level {name}, m {m}: best");
+                assert_eq!(
+                    got_best.to_bits(),
+                    want_best.to_bits(),
+                    "level {name}, m {m}: best"
+                );
                 for r in 0..m {
-                    assert_eq!(got[r].to_bits(), want[r].to_bits(), "level {name}, m {m}, row {r}");
+                    assert_eq!(
+                        got[r].to_bits(),
+                        want[r].to_bits(),
+                        "level {name}, m {m}, row {r}"
+                    );
                 }
             }
         }
@@ -419,14 +462,20 @@ mod tests {
     #[test]
     fn test_plane_counts_match_scalar_at_every_level() {
         let mut rng = Rng(0x5EED_0003);
-        for words in [0usize, 1, 2, 3, 4, 5, 7, 8, 9, 15, 16, 17, 31, 33, 100, 255, 256, 257, 700] {
+        for words in [
+            0usize, 1, 2, 3, 4, 5, 7, 8, 9, 15, 16, 17, 31, 33, 100, 255, 256, 257, 700,
+        ] {
             // Planes of a real sequence pair are disjoint within a sequence, but the kernel
             // does not rely on that: random words exercise every popcount path.
             let a: Vec<u64> = (0..4 * words).map(|_| rng.next()).collect();
             let b: Vec<u64> = (0..4 * words).map(|_| rng.next()).collect();
             let want = plane_counts_scalar(&a, &b, words);
             for (name, level) in levels() {
-                assert_eq!(plane_counts(level, &a, &b, words), want, "level {name}, words {words}");
+                assert_eq!(
+                    plane_counts(level, &a, &b, words),
+                    want,
+                    "level {name}, words {words}"
+                );
             }
         }
     }

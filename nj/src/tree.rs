@@ -1,26 +1,15 @@
-//! Binary tree representation for Neighbor-Joining output.
-//!
-//! Trees are built bottom-up: the NJ algorithm starts with leaf [`TreeNode`]s
-//! and repeatedly joins pairs into new internal nodes, leaving a single root
-//! node at the end. Call [`TreeNode::to_newick`] on the root to serialise the
-//! tree to a semicolon-terminated Newick string.
+//! Binary trees and Newick output.
 
 use std::fmt::{Display, Formatter, Result as FmtResult};
 
-/// A node in a strictly bifurcating (binary) phylogenetic tree.
-///
-/// Every node is either a **leaf** (`children` is `None`, `label` is a
-/// [`NameOrSupport::Name`]) or an **internal node** (`children` holds exactly
-/// two boxed children, `label` is optionally a [`NameOrSupport::Support`]).
-///
-/// Branch lengths are stored on the *child* node rather than on the edge —
-/// `len` is the length of the branch connecting this node to its parent.
-/// The root has `len = Some(0.0)` by convention.
+/// A node of a binary tree: a leaf (named, no children) or an internal node (two children,
+/// optional bootstrap support). `len` is the length of the branch to the parent.
 #[derive(Clone, Debug)]
 pub struct TreeNode {
     /// Numeric identifier assigned during NJ construction. Leaves receive the
     /// index of the original sequence (0-based); internal nodes receive
     /// sequential identifiers starting after the last leaf index.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub identifier: usize,
     /// Node label: a sequence name for leaves, or a bootstrap count for
     /// internal nodes (assigned after bootstrap sampling). `None` for internal
@@ -33,11 +22,7 @@ pub struct TreeNode {
     pub len: Option<f64>,
 }
 
-/// Label carried by a [`TreeNode`]: either a sequence name or a bootstrap count.
-///
-/// Leaves always carry a [`Name`](NameOrSupport::Name). Internal nodes start
-/// with no label and may have a [`Support`](NameOrSupport::Support) count
-/// attached after bootstrap analysis via [`crate::add_bootstrap_to_tree`].
+/// A leaf's name or an internal node's bootstrap support.
 #[derive(Clone, Debug)]
 pub enum NameOrSupport {
     /// Sequence identifier (leaf nodes only).
@@ -46,17 +31,16 @@ pub enum NameOrSupport {
     Support(usize),
 }
 
-/// Escapes a node label for safe inclusion in a Newick string.
-///
-/// Per the Newick grammar, a label containing whitespace or any of the reserved
-/// characters `()[]{}',:;` must be single-quoted, with embedded single quotes
-/// doubled. Labels free of those characters are returned unchanged. (Underscores
-/// are intentionally left unquoted, following the common convention where an
-/// unquoted `_` is rendered as a space by Newick readers.)
+/// Quotes a Newick label that contains whitespace or one of `()[]{}',:;`, doubling inner
+/// quotes. Underscores are left as they are.
 fn escape_newick_label(name: &str) -> String {
-    let needs_quoting = name
-        .chars()
-        .any(|c| c.is_whitespace() || matches!(c, '(' | ')' | '[' | ']' | '{' | '}' | '\'' | ',' | ':' | ';'));
+    let needs_quoting = name.chars().any(|c| {
+        c.is_whitespace()
+            || matches!(
+                c,
+                '(' | ')' | '[' | ']' | '{' | '}' | '\'' | ',' | ':' | ';'
+            )
+    });
     if needs_quoting {
         format!("'{}'", name.replace('\'', "''"))
     } else {
@@ -189,8 +173,12 @@ mod tests {
     fn test_internal_node_bootstrap_support_label() {
         let left = TreeNode::leaf(0, "A".into(), Some(0.1));
         let right = TreeNode::leaf(1, "B".into(), Some(0.2));
-        let root =
-            TreeNode::internal(2, Some([Box::new(left), Box::new(right)]), Some(0.0), Some(85));
+        let root = TreeNode::internal(
+            2,
+            Some([Box::new(left), Box::new(right)]),
+            Some(0.0),
+            Some(85),
+        );
         let newick = root.to_newick();
         assert!(newick.ends_with(")85;"), "got {newick}");
     }
@@ -212,8 +200,7 @@ mod tests {
         let b = TreeNode::leaf(1, "B".into(), Some(0.2));
         let ab = TreeNode::internal(3, Some([Box::new(a), Box::new(b)]), Some(0.3), None);
         let c = TreeNode::leaf(2, "C".into(), Some(0.4));
-        let root =
-            TreeNode::internal(4, Some([Box::new(ab), Box::new(c)]), Some(0.0), None);
+        let root = TreeNode::internal(4, Some([Box::new(ab), Box::new(c)]), Some(0.0), None);
         let newick = root.to_newick();
         assert!(newick.contains("A:0.100"), "got {newick}");
         assert!(newick.contains("B:0.200"), "got {newick}");

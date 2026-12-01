@@ -13,11 +13,10 @@
 //! P_ab(t) = Σ_m  R_am R_bm √(π_b/π_a) · e^{λ_m t}  =  Σ_m X_ab[m] · e^{λ_m t}
 //! ```
 //!
-//! The coefficients `X_ab[m]` are computed once per model; evaluating `P`, `P′` and `P″`
-//! for one entry is then three length-`K` dot products. Among-site rate variation only
-//! changes the factor `e^{λt}` (see `ReversibleModel::factors`), so it costs nothing
-//! extra per entry. Background and references: `docs/theory/distance-estimation.md`.
+//! The coefficients `X_ab[m]` are computed once per model, so `P`, `P′` and `P″` of an entry
+//! are three dot products; rate variation only changes the factors `e^{λt}`.
 
+#[cfg(test)]
 use crate::models::RateHet;
 
 /// A time-reversible substitution model on `K` states with a cached eigensystem.
@@ -160,6 +159,7 @@ impl ReversibleModel {
     }
 
     /// The equal-rates model on `K` states (Jukes–Cantor for 4, Poisson for 20).
+    #[cfg(test)]
     pub fn equal_rates(k: usize) -> Self {
         let mut s = vec![1.0; k * k];
         for a in 0..k {
@@ -179,6 +179,7 @@ impl ReversibleModel {
     }
 
     /// Eigenvalues of the rate matrix (one is exactly zero, the others negative).
+    #[cfg(test)]
     pub fn eigenvalues(&self) -> &[f64] {
         &self.lambda
     }
@@ -245,6 +246,7 @@ impl ReversibleModel {
     /// Transition probability matrix `P(t)` (row-major `K×K`), with among-site rate
     /// variation: invariant sites (`p_invar`) mix in the identity, gamma rates change the
     /// time factors. `t` is the expected number of substitutions per *variable* site.
+    #[cfg(test)]
     pub fn transition_matrix(&self, t: f64, het: RateHet) -> Vec<f64> {
         let k = self.k;
         let (mut g, mut g1, mut g2) = (vec![0.0; k], vec![0.0; k], vec![0.0; k]);

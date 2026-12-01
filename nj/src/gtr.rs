@@ -1,22 +1,9 @@
-//! The general time-reversible (GTR) model for DNA: maximum-likelihood distances with explicit
-//! exchangeabilities.
+//! DNA distances under the general time-reversible model.
 //!
-//! GTR has six exchangeabilities `s_ab` and four base frequencies `π`; the rate from `a` to `b` is
-//! `s_ab·π_b` (see [`crate::reversible`]). As in the design (`docs/design/substitution-models.md`
-//! §5.1), the rates are **explicit**, with no built-in default, because any default would be
-//! arbitrary: they are meant to come from an ML program that has fitted the model on a tree. The
-//! frequencies are, unless given, pooled over the whole alignment (all unambiguous bases of all
-//! sequences), which is unbiased under stationarity and far less noisy than a per-pair estimate.
-//! Only the distance of each pair is fitted ([`crate::ml`]).
-//!
-//! Special cases are GTR with particular rates: all equal is F81 (JC with equal frequencies),
-//! `[1, κ, 1, 1, κ, 1]` is HKY85 with ts/tv rate ratio `κ` ([`Gtr::hky`]), F84 is [`Gtr::f84`], and so on.
-//!
-//! The order of the exchangeabilities is `AC, AG, AT, CG, CT, GT` and of the frequencies
-//! `A, C, G, T`.
-//!
-//! [`EmpiricalGtr`] is the other GTR distance: it needs no rates, because it estimates the whole
-//! model from each pair (see there).
+//! [`Gtr`] is the ML distance with explicit exchangeabilities (order `AC, AG, AT, CG, CT, GT`)
+//! and frequencies (`A, C, G, T`, pooled from the alignment unless given); only `t` is fitted
+//! per pair ([`crate::ml`]). [`Gtr::hky`] and [`Gtr::f84`] are presets. [`EmpiricalGtr`]
+//! instead estimates the whole model from each pair, in closed form.
 
 use crate::alphabet::{AlphabetEncoding, DNA, DnaSymbol};
 use crate::counts::DnaCounts;
@@ -98,13 +85,8 @@ impl Gtr {
         }
     }
 
-    /// The F84 model of Felsenstein (1984), with the `κ` of PAML's F84 (`model = 3` in `baseml`; checked
-    /// against it in `tests/paml_reference.rs`).
-    ///
-    /// Transversions have exchangeability 1, and the two kinds of transition get an extra rate
-    /// within their class: `1 + κ/π_R` for `A↔G` and `1 + κ/π_Y` for `C↔T`, where `π_R = π_A + π_G` and
-    /// `π_Y = π_C + π_T`. With `κ = 0` this is F81. Unlike HKY85, F84 has two different transition
-    /// rates unless `π_R = π_Y`; `κ` is not the transition/transversion rate ratio.
+    /// The F84 model of Felsenstein (1984), with the `κ` of PAML's F84: transversions have
+    /// exchangeability 1, `A↔G` has `1 + κ/π_R` and `C↔T` has `1 + κ/π_Y`. `κ = 0` is F81.
     pub fn f84(kappa: f64, frequencies: &[f64]) -> Result<Self, String> {
         if !(kappa.is_finite() && kappa >= 0.0) {
             return Err(format!(
@@ -140,6 +122,7 @@ impl Gtr {
     }
 
     /// The underlying reversible model.
+    #[cfg(test)]
     pub fn model(&self) -> &ReversibleModel {
         &self.model
     }
@@ -186,19 +169,11 @@ pub fn pooled_base_frequencies(msa: &MSA<DNA>) -> Result<[f64; 4], String> {
 /// d = −tr(Π ln(Π⁻¹J)) = −Σ_k w_k ln M_k ,   S = Π^-½ J Π^-½ = V M Vᵀ ,   w_k = Σ_i π_i V_ik² .
 /// ```
 ///
-/// `S` is symmetric, and one of its eigenvectors is known (`√π`, eigenvalue 1), so this is a 3×3 eigenproblem
-/// after deflation (see `empirical_gtr_distance`). It is the maximum-likelihood estimate for the
-/// model with a free symmetric `J` (invariance of ML estimates), so it needs no rates and no
-/// numerical search; the price is that all parameters are estimated from one pair, which is
-/// noisy for short sequences. If an eigenvalue of `S` is not positive, `ln` does not exist: the
-/// pair is saturated (distance infinity), which for short alignments or large distances happens
-/// to a sizeable share of pairs (about 38% at 100 sites and `t = 1.2`).
-///
-/// Among-site rate variation enters through the eigenvalues, as for the closed-form models:
-/// gamma rates change `−ln M` to `α(M^{−1/α} − 1)`, and invariant sites change `M` to
-/// `(M − p_inv)/(1 − p_inv)` and scale the result by `1 − p_inv`. A base that does not occur in the
-/// pair has no frequency and is left out of the model. As in [`crate::ml`], a distance beyond
-/// [`T_MAX`] substitutions per site counts as saturated.
+/// This is the ML estimate under a GTR model with all parameters free, but it is noisy for
+/// short sequences: a non-positive eigenvalue of `S` means the pair is saturated, which
+/// happens often at high divergence or below a few hundred sites. Gamma rates change
+/// `−ln M` to `α(M^{−1/α} − 1)`; invariant sites change `M` to `(M − p_inv)/(1 − p_inv)` and
+/// scale the result by `1 − p_inv`. Distances beyond [`T_MAX`] count as saturated.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct EmpiricalGtr;
 
@@ -215,11 +190,8 @@ impl ModelCalculation<DNA> for EmpiricalGtr {
 /// The empirical GTR distance of a table of aligned base pairs (`table[a][b]`: bases `a` and `b` in
 /// the two sequences; counts or frequencies, only the proportions matter). See [`EmpiricalGtr`].
 ///
-/// `S = Π^-½ J Π^-½` always has the exact eigenvector `√π` with eigenvalue 1, since
-/// `S√π = Π^-½ J·1 = Π^-½ π = √π`. A Householder reflector `H` with `H√π = −e₀` therefore gives
-/// `H S H = diag(1, B)`: only the `(k−1)×(k−1)` matrix `B` (3×3 for four bases) needs an
-/// eigendecomposition, and the eigenvalue 1, whose logarithm is 0, never reaches the sum. The weight
-/// of an eigenvector `y` of `B` is `Σ_i π_i v_i²` with `v` its image under the reflector.
+/// `S` has the exact eigenvector `√π` with eigenvalue 1, so a Householder reflector `H` with
+/// `H√π = −e₀` gives `HSH = diag(1, B)` and only the 3×3 matrix `B` is diagonalised.
 pub(crate) fn empirical_gtr_distance(table: &[[f64; 4]; 4], het: RateHet) -> f64 {
     let total: f64 = table.iter().flatten().sum();
     let identical: f64 = (0..4).map(|a| table[a][a]).sum();
@@ -239,8 +211,8 @@ pub(crate) fn empirical_gtr_distance(table: &[[f64; 4]; 4], het: RateHet) -> f64
     // The bases that occur in the pair, and the problem on them: all on the stack.
     let mut kept = [0usize; 4];
     let mut k = 0;
-    for a in 0..4 {
-        if pi[a] > 0.0 {
+    for (a, &p) in pi.iter().enumerate() {
+        if p > 0.0 {
             kept[k] = a;
             k += 1;
         }
@@ -294,7 +266,7 @@ pub(crate) fn empirical_gtr_distance(table: &[[f64; 4]; 4], het: RateHet) -> f64
     let mut d = 0.0;
     for (e, &lambda) in eigenvalues[..m].iter().enumerate() {
         let lambda = (lambda - p_inv) / (1.0 - p_inv);
-        if !(lambda > 1e-9) {
+        if lambda.is_nan() || lambda <= 1e-9 {
             return f64::INFINITY;
         }
         // The eigenvector of S is H applied to (0, y_e); its columns 1.. are δ_{i,j+1} − β u_i u_{j+1}.
@@ -340,8 +312,8 @@ fn empirical_gtr_distance_full_jacobi(table: &[[f64; 4]; 4], het: RateHet) -> f6
     // The bases that occur in the pair, and the 4×4 problem on them: all on the stack.
     let mut kept = [0usize; 4];
     let mut k = 0;
-    for a in 0..4 {
-        if pi[a] > 0.0 {
+    for (a, &p) in pi.iter().enumerate() {
+        if p > 0.0 {
             kept[k] = a;
             k += 1;
         }
@@ -360,7 +332,7 @@ fn empirical_gtr_distance_full_jacobi(table: &[[f64; 4]; 4], het: RateHet) -> f6
     let mut d = 0.0;
     for (m, &lambda) in eigenvalues[..k].iter().enumerate() {
         let lambda = (lambda - p_inv) / (1.0 - p_inv);
-        if !(lambda > 1e-9) {
+        if lambda.is_nan() || lambda <= 1e-9 {
             return f64::INFINITY;
         }
         let weight: f64 = kept
@@ -464,7 +436,7 @@ mod tests {
                 })
                 .sum()
         };
-        let d = m.into_dist_with(&gtr, RateHet::NONE);
+        let d = m.to_dist_with(&gtr, RateHet::NONE);
         let m = skewed_alignment(n, len, 11);
         for i in 0..n {
             for j in 0..i {
@@ -493,7 +465,7 @@ mod tests {
     fn test_equal_rates_and_frequencies_match_jukes_cantor() {
         let m = skewed_alignment(5, 400, 12);
         let gtr = Gtr::new(&[1.0; 6], &[0.25; 4]).unwrap();
-        let d = m.into_dist_with(&gtr, RateHet::NONE);
+        let d = m.to_dist_with(&gtr, RateHet::NONE);
         let m = skewed_alignment(5, 400, 12);
         for i in 0..5 {
             for j in 0..i {
@@ -670,7 +642,7 @@ mod tests {
         let gtr = Gtr::new(&[1.0, 4.0, 0.8, 1.2, 3.5, 1.0], &[0.3, 0.2, 0.2, 0.3]).unwrap();
         let dist = |x: &str, y: &str| {
             let m = msa(&[x, y]);
-            m.into_dist_with(&gtr, RateHet::NONE).get(1, 0)
+            m.to_dist_with(&gtr, RateHet::NONE).get(1, 0)
         };
         let base = dist(a, b);
         assert!(base > 0.0 && base.is_finite());
@@ -941,9 +913,9 @@ mod tests {
         let (n, len) = (5, 40_000);
         let m = skewed_alignment(n, len, 21);
         let ml_model = Gtr::from_alignment(&[1.0; 6], None, &m).unwrap();
-        let ml = m.into_dist_with(&ml_model, RateHet::NONE);
+        let ml = m.to_dist_with(&ml_model, RateHet::NONE);
         let m = skewed_alignment(n, len, 21);
-        let emp = m.into_dist::<EmpiricalGtr>(RateHet::NONE);
+        let emp = m.to_dist::<EmpiricalGtr>(RateHet::NONE);
         for i in 1..n {
             for j in 0..i {
                 let (e, l) = (emp.get(i, j), ml.get(i, j));
@@ -961,7 +933,7 @@ mod tests {
         );
         let dist = |x: &str, y: &str| {
             msa(&[x, y])
-                .into_dist::<EmpiricalGtr>(RateHet::NONE)
+                .to_dist::<EmpiricalGtr>(RateHet::NONE)
                 .get(1, 0)
         };
         let base = dist(a, b);

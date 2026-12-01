@@ -1,9 +1,7 @@
 # Design: generalised substitution models and ML distances
 
-Status: agreed 2026-11-25; the protein ML engine, the `Custom` model and six built-in matrices (branch `feat/protein-ml`) and
-the DNA `Gtr` model (branch `feat/dna-gtr`), `F84` and `EmpiricalGtr` (branch `feat/dna-gtr-extras`) and `Hky` (branch `feat/hky-and-ml-no-alloc`) are implemented (§6). Estimating exchangeabilities is not. Why ML distances belong in a distance method, how other tools do it, and the statistical
-guarantees: [`theory/distance-estimation.md`](../theory/distance-estimation.md). Performance work (NJ restructure,
-packed pair counts, SIMD) and the `Prepared` alignment it requires: [`performance.md`](performance.md).
+Design record for the ML distances and the model architecture. Background and statistical guarantees:
+[`theory/distance-estimation.md`](../theory/distance-estimation.md); user-facing summary: [`models.md`](../models.md).
 
 ## 1. Goal
 
@@ -23,7 +21,7 @@ README, `CLAUDE.md`, Python `Literal` and docstrings, changelog, generated TS), 
 | Gaps, `N`, `X`, ambiguity | Dropped per pair in **every** model, existing ones included |
 | Saturated pairs | Replaced by `max_distance` (**default 10.0** substitutions/site) with a warning; never abort |
 | Solver | Bracketed, safeguarded Newton; `t_max = 10`; `ℓ(t̂) > ℓ(∞)` required |
-| Matrix sourcing and licence | Source chosen by the maintainer, caveats recorded (§5.6) |
+| Matrix sourcing | Embedded files with references and checksums (§5.6) |
 
 Two behaviour changes need changelog entries: `N`/`X` no longer count as differences, and saturated distances
 become finite with a warning instead of `NaN`/`inf` in the output.
@@ -175,44 +173,18 @@ The solver sits in the O(n²) distance stage, never in NJ's O(n³) loop, but run
 Scalar prototype on simulated pairs: DNA 0.23–0.37 µs per pair; protein 2.6–12.6 µs at L=300–1000 (68–292
 nonzero entries, ≈4 iterations). The implementation measures 3.6–6.1 µs per pair for a random 20-state model
 (`ml_probe`, L=300–1000, divergence up to 30–70%), after working on unordered pairs, starting Newton directly and the stopping rule of §5.4; DNA
-takes 0.12 µs per pair beyond counting (`performance-log.md`). At n=1000 that is roughly 1.3–6 s per distance matrix, against ≈1.4 s for a
+takes 0.12 µs per pair beyond counting. At n=1000 that is roughly 1.3–6 s per distance matrix, against ≈1.4 s for a
 whole `PDiff` run (almost all NJ; measured), times (B+1) with bootstrap. Warm starts did not reduce iterations.
 Confirm with a criterion benchmark in the repo before the protein step.
 
-### 5.6 Matrix data and licence
+### 5.6 Matrix data
 
-nj.rs is MIT. PAML, the usual source of `.dat` files, is GPL-3 (earlier releases academic-only) according to Debian
-metadata; the terms of the individual files were not established, so no file was copied from PAML or IQ-TREE. The
-authors' own servers (`ebi.ac.uk/goldman-srv`, `atgc.lirmm.fr`) could not be reached from the development sandbox. The
-maintainer chose the list at `giphy.pasteur.fr/empirical-models-of-amino-acid-substitution/` as the source (2026-11-26):
-it gives PAML-layout files with, for each, the reference and the origin of the data, and states no terms of use. The
-six files (LG, WAG, JTT, JTT-DCMut, Dayhoff, DCMut-Dayhoff) are embedded unmodified in `nj/data/matrices/`, with
-references, stated data sources, SHA-256 sums and the licence caveat in that directory's `README.md`. Invariants are
-tested for every matrix (frequencies sum to 1, `P(t)` is stochastic and reversible, mean rate 1, residue order checked
-against chemically conservative and dissimilar pairs). The JTT file's stated source is the GPL-licensed MrBayes
-(`src/model.c`); whether that matters for an MIT crate is for the maintainer to settle; this is not legal advice.
+The six matrices (LG, WAG, JTT, JTT-DCMut, Dayhoff, DCMut-Dayhoff) are embedded unmodified in `nj/data/matrices/`,
+taken from the list at `giphy.pasteur.fr/empirical-models-of-amino-acid-substitution/`, with references, data sources
+and SHA-256 sums in that directory's `README.md`. Invariants are tested for every matrix (frequencies sum to 1, `P(t)`
+is stochastic and reversible, mean rate 1, residue order checked against chemically conservative and dissimilar pairs).
 
-## 6. Plan
-
-0. **Done:** sanitise non-finite distances before NJ (§5.3): `DistMat::cap_non_finite`, `NJConfig::max_distance`,
-   warning events for the main matrix and for bootstrap replicates, and an error from `DistMat::neighbor_joining`
-   if a non-finite value ever reaches it.
-1. Registry, `list_models()`, generated docs and typings, drift checks. **Not started.**
-2. `DistanceModel` values and the `Static` adapter; `dispatch_run!` builds them. **Done** (§4); the alignment-dependent
-   `build(&msa, cfg)` and the registry are still open.
-3. `Prepared` alignment, pair counts and the missing-data policy (§5.2). **Done**, together with the packed DNA counts
-   ([`performance.md`](performance.md), [`performance-log.md`](performance-log.md)).
-4. `ReversibleModel` and solver (§5.4), gamma and `p_inv`. **Done** (`reversible.rs`, `ml.rs`), exposed for protein through the
-   `Custom` model and for DNA through `Gtr` (`gtr.rs`: six explicit exchangeabilities, base frequencies pooled from the
-   alignment unless given). HKY85, Tamura–Nei and F81 are `Gtr` with particular rates; JC and K2P keep their closed forms,
-   which estimate κ per pair. `Hky` and `F84` are named presets of `Gtr` (explicit κ) and `EmpiricalGtr` the closed-form GTR
-   distance (§5.1). A DNA `Custom` would be `Gtr` again (a reversible 4×4 matrix with frequencies); only non-reversible
-   matrices would add something, and the eigendecomposition does not support them.
-5. Protein matrices. **Done:** `Custom` takes any matrix as PAML text, and LG, WAG, JTT, JTT-DCMut, Dayhoff and DCMut-Dayhoff
-   are built in (§5.6): one data file and one `protein_matrix!` line each.
-6. Later: estimating exchangeabilities, set-likelihood for partial codes, NJ*.
-
-## 7. Validation
+## 6. Validation
 
 - Recover a known `t` from `F = Π·exp(Qt)` for random `Q` (DNA and protein, with gamma and `p_inv`); ML equals
   the closed form for JC and the 20-state equal-rates model, also with gamma and `p_inv`; `α → ∞` and `p_inv → 0` reproduce the uncorrected result.

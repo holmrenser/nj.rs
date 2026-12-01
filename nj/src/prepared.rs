@@ -1,5 +1,4 @@
-//! A prepared alignment: the encoded sequences plus the per-sequence data that makes
-//! pair counting fast.
+//! A prepared alignment: the encoded sequences plus data for fast pair counting.
 //!
 //! For DNA, every sequence is also stored as four **bit-planes** (A, C, G, T): bit `i`
 //! of plane `a` is set iff column `i` holds base `a`. Columns with a gap, `N` or an
@@ -10,11 +9,10 @@
 //! F[a][b] = Σ_words popcount(plane_a(i) & plane_b(j))
 //! ```
 //!
-//! which handles 64 columns per AND and popcount, instead of one read-modify-write on
-//! a data-dependent histogram cell per column.
+//! 64 columns per AND and popcount.
 
-use crate::alphabet::{AlphabetEncoding, DNA};
 use crate::alphabet::Protein;
+use crate::alphabet::{AlphabetEncoding, DNA};
 use crate::counts::{DnaCounts, ProteinCounts};
 use crate::kernels;
 use crate::msa::MSA;
@@ -29,7 +27,11 @@ struct Planes {
 }
 
 impl Planes {
-    fn build<'s>(sequences: impl Iterator<Item = &'s [u8]>, n_sequences: usize, n_characters: usize) -> Self {
+    fn build<'s>(
+        sequences: impl Iterator<Item = &'s [u8]>,
+        n_sequences: usize,
+        n_characters: usize,
+    ) -> Self {
         let words = n_characters.div_ceil(64);
         let mut data = vec![0u64; n_sequences * 4 * words];
         for (s, bytes) in sequences.enumerate() {
@@ -86,11 +88,6 @@ impl<'a, A: AlphabetEncoding> Prepared<'a, A> {
         self.sequences.len()
     }
 
-    /// `true` if the alignment has no sequences.
-    pub fn is_empty(&self) -> bool {
-        self.sequences.is_empty()
-    }
-
     /// The encoded symbols of sequence `i`.
     #[inline]
     pub fn sequence(&self, i: usize) -> &'a [A::Symbol] {
@@ -102,9 +99,17 @@ impl Prepared<'_, DNA> {
     /// The pair-count table of sequences `i` and `j`, from the bit-planes.
     #[inline]
     pub fn dna_counts(&self, i: usize, j: usize) -> DnaCounts {
-        let planes = self.planes.as_ref().expect("DNA alignments always have planes");
+        let planes = self
+            .planes
+            .as_ref()
+            .expect("DNA alignments always have planes");
         DnaCounts {
-            f: kernels::plane_counts(self.level, planes.sequence(i), planes.sequence(j), planes.words),
+            f: kernels::plane_counts(
+                self.level,
+                planes.sequence(i),
+                planes.sequence(j),
+                planes.words,
+            ),
         }
     }
 }
@@ -162,7 +167,11 @@ mod tests {
                 for i in 0..6 {
                     for j in 0..6 {
                         let want = DnaCounts::from_symbols(&msa.sequences[i], &msa.sequences[j]);
-                        assert_eq!(prepared.dna_counts(i, j), want, "level {name}, len {len}, pair ({i},{j})");
+                        assert_eq!(
+                            prepared.dna_counts(i, j),
+                            want,
+                            "level {name}, len {len}, pair ({i},{j})"
+                        );
                     }
                 }
             }
@@ -171,9 +180,10 @@ mod tests {
 
     #[test]
     fn test_prepared_protein_has_no_planes() {
-        let msa = MSA::<crate::alphabet::Protein>::try_from_pairs(
-            [("a".to_string(), "ARND".to_string()), ("b".to_string(), "ARNE".to_string())].into_iter(),
-        )
+        let msa = MSA::<crate::alphabet::Protein>::try_from_pairs([
+            ("a".to_string(), "ARND".to_string()),
+            ("b".to_string(), "ARNE".to_string()),
+        ])
         .unwrap();
         let prepared = Prepared::new(&msa);
         assert!(prepared.planes.is_none());

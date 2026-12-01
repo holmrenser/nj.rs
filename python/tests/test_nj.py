@@ -430,15 +430,15 @@ class TestCustomMatrix:
         assert mean > 0
 
     def test_missing_matrix_raises(self):
-        with pytest.raises(ValueError, match="InvalidMatrix"):
+        with pytest.raises(ValueError, match="InvalidModelOptions"):
             nj(PROTEINS, substitution_model="Custom")
 
     def test_matrix_with_another_model_raises(self):
-        with pytest.raises(ValueError, match="InvalidMatrix"):
+        with pytest.raises(ValueError, match="InvalidModelOptions"):
             nj(PROTEINS, substitution_model="Poisson", matrix=EQUAL_RATES_MATRIX)
 
     def test_malformed_matrix_raises(self):
-        with pytest.raises(ValueError, match="Invalid substitution matrix"):
+        with pytest.raises(ValueError, match="Invalid model options"):
             nj(PROTEINS, substitution_model="Custom", matrix="1 2 3")
 
     def test_custom_on_dna_raises(self):
@@ -457,7 +457,7 @@ class TestBuiltinMatrices:
         assert tree["newick"].endswith(";")
 
     def test_builtin_rejects_a_matrix(self):
-        with pytest.raises(ValueError, match="InvalidMatrix"):
+        with pytest.raises(ValueError, match="InvalidModelOptions"):
             nj(PROTEINS, substitution_model="Lg", matrix=EQUAL_RATES_MATRIX)
 
     def test_builtin_on_dna_raises(self):
@@ -542,7 +542,7 @@ class TestF84AndEmpiricalGtr:
         # Four short sequences: some pairs may have no closed form and are capped, but the call works.
         tree = nj(DNA, substitution_model="EmpiricalGtr")
         assert tree["newick"].endswith(";")
-        with pytest.raises(ValueError, match="InvalidMatrix"):
+        with pytest.raises(ValueError, match="InvalidModelOptions"):
             nj(DNA, substitution_model="EmpiricalGtr", gtr_rates=HKY)
 
     def test_empirical_gtr_saturated_pair_is_infinite_in_the_raw_matrix(self):

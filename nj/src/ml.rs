@@ -29,13 +29,9 @@
 //! `ℓ′ < 0` on the right. A step that leaves the bracket, or that has the wrong curvature, is
 //! replaced by bisection; while one side is still unknown the step doubles or halves `t`.
 //!
-//! Newton's method converges quadratically: after a step of relative size `s` the error is about
-//! `c·s²`, with `c` of order 1 (measured over thousands of simulated pairs with 4 and 20 states, with
-//! and without rate variation: median 1.2–1.9, maximum 2.9). The step is applied, so the iteration
-//! stops as soon as a Newton step is at most [`NEWTON_TOL`] of `t`, which leaves a relative error of
-//! at most about 3·10⁻⁹ and saves the evaluation that would only confirm it. Bisection and doubling
-//! steps carry no such guarantee and stop only at the strict tolerance `10⁻⁸`. The starting point is
-//! the equal-rates closed form including gamma rates and invariant sites.
+//! A Newton step of relative size `s` leaves an error of about `c·s²` with `c ≈ 1–3`, so the
+//! iteration stops once a Newton step is at most `3·10⁻⁵·t` (relative error ≲ 3·10⁻⁹).
+//! Bisection and doubling steps stop only at `10⁻⁸`.
 //!
 //! A pair is **saturated** (`d̂ = ∞`) when `ℓ′` is still positive at [`T_MAX`], or when the
 //! maximum does not beat the limit `ℓ(∞)`: the data are then no better explained by any finite
@@ -50,16 +46,13 @@ use fearless_simd::Level;
 /// `p = 0.7499` is already 6.7, so 10 is beyond anything an estimate can resolve.
 pub const T_MAX: f64 = 10.0;
 
-/// A Newton step of at most this fraction of `t` ends the iteration (see the module docs): the
-/// relative error after the step is then at most about `3·NEWTON_TOL²`, i.e. 3·10⁻⁹.
+/// A Newton step of at most this fraction of `t` ends the iteration (error ≲ `3·NEWTON_TOL²`).
 const NEWTON_TOL: f64 = 3e-5;
 
 /// Smallest distance considered; below this `P_ab(t)` loses its relative accuracy.
 const T_MIN: f64 = 1e-9;
 
-/// `ℓ′` and `ℓ″` at one `t`. The iteration needs only these two, which are sums of ratios of
-/// probabilities; the log-likelihood itself is needed once, at the end, and is summed from the
-/// probabilities of the last evaluation ([`Pair::loglik`]).
+/// `ℓ′` and `ℓ″` at one `t`; `ℓ` itself is summed once, at the end ([`Pair::loglik`]).
 struct Eval {
     d1: f64,
     d2: f64,
@@ -104,13 +97,7 @@ impl Pair<'_> {
     /// (`t` so small that rounding swamps an off-diagonal entry).
     fn eval(&mut self, t: f64) -> Option<Eval> {
         let model = self.model;
-        model.factors(
-            t,
-            self.het.gamma_shape,
-            &mut self.g,
-            &mut self.g1,
-            &mut self.g2,
-        );
+        model.factors(t, self.het.gamma_shape, self.g, self.g1, self.g2);
         let (w, p_inv) = (1.0 - self.het.p_invar, self.het.p_invar);
 
         // Vector path: P, P' and P'' of every entry at once, then the per-entry tail below.
@@ -140,7 +127,7 @@ impl Pair<'_> {
             if a == b {
                 p += p_inv;
             }
-            if !(p > 0.0) {
+            if p.is_nan() || p <= 0.0 {
                 return None;
             }
             self.p_next[j] = p;
@@ -152,8 +139,7 @@ impl Pair<'_> {
         Some(e)
     }
 
-    /// `ℓ(t) = Σ n·ln P_ab(t)` for the last successful evaluation, summed in entry order. Summing
-    /// logarithms (rather than multiplying probabilities) keeps this finite for any number of sites.
+    /// `ℓ(t) = Σ n·ln P_ab(t)` at the last successful evaluation.
     fn loglik(&self) -> f64 {
         let mut ll = 0.0;
         for (&(_, _, n), &p) in self.entries.iter().zip(self.p_last.iter()) {
@@ -164,7 +150,7 @@ impl Pair<'_> {
 
     /// `ℓ(∞)`: every `P_ab` at its limit, `p_inv·δ_ab + (1 − p_inv)·π_b`.
     fn loglik_at_infinity(&mut self) -> f64 {
-        self.model.limit_factors(&mut self.g);
+        self.model.limit_factors(self.g);
         let (w, p_inv) = (1.0 - self.het.p_invar, self.het.p_invar);
         let pi = self.model.frequencies();
         self.entries
@@ -210,9 +196,7 @@ pub(crate) fn ml_distance_tol(
     debug_assert_eq!(counts.len(), k * k);
     debug_assert!(k <= 255, "states are stored as u8");
 
-    // Storage for one pair. It is sized by the number of states, on the stack for DNA (4) and
-    // protein (20), the two sizes in use, so a pair costs no heap allocation; a model with more
-    // states falls back to the heap.
+    // Stack storage for 4 and 20 states; heap above that.
     if k <= 4 {
         on_stack::<10, 4, 48>(model, counts, het, level, newton_tol)
     } else if k <= 20 {
@@ -405,10 +389,8 @@ fn solve(pair: &mut Pair<'_>, total: f64, differing: f64) -> Option<f64> {
                         hi = hi.min(t);
                     }
                     let newton = t - e.d1 / e.d2;
-                    // A step of a few ulps is below the noise of the computed slope and can round onto
-                    // the edge of the bracket; it means the iteration has converged, not that the
-                    // step is unusable (which would send it doubling and bisecting for dozens of
-                    // evaluations and end with an error of about 1e-8).
+                    // A step of a few ulps is below the noise of the slope and can round onto the
+                    // bracket edge: that is convergence, not an unusable step.
                     let at_root = e.d2 < 0.0 && (newton - t).abs() <= 4.0 * f64::EPSILON * t;
                     let usable = e.d2 < 0.0 && newton > lo && newton < hi;
                     newton_step = usable || at_root;
@@ -839,11 +821,8 @@ mod tests {
 
     #[test]
     fn test_the_newton_stopping_rule_keeps_the_distance_and_the_saturation_decision() {
-        // The fast rule stops at a Newton step of at most NEWTON_TOL·t and leaves a relative error of
-        // about 3·NEWTON_TOL² = 3·10⁻⁹. The reference stops at a step of 10⁻⁷, which leaves about
-        // 10⁻¹⁴ and, unlike stopping at 10⁻⁸ or lower, never evaluates the slope where its noise
-        // (a few ulps) is as large as the step. Both state counts, with and without rate variation.
-        const REFERENCE_TOL: f64 = 1e-7;
+        // The fast rule (a Newton step of at most NEWTON_TOL·t) against the strict rule
+        // (newton_tol = 0), for both state counts, with and without rate variation.
         let mut rng = Rng(0x5EED_0080);
         let hets = [
             RateHet::NONE,

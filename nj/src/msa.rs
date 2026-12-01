@@ -1,26 +1,17 @@
-//! Multiple sequence alignment container and bootstrap resampling.
-//!
-//! [`MSA<A>`] stores sequences pre-encoded into typed symbol vectors so that
-//! model calculations never need to re-parse raw characters. The type parameter
-//! `A` binds the alphabet at compile time, ensuring model–alphabet compatibility
-//! is enforced without runtime branching inside the distance computation.
+//! Encoded multiple sequence alignments and bootstrap resampling.
 
 use crate::alphabet::AlphabetEncoding;
 use crate::distance_matrix::DistMat;
-use crate::models::{DistanceModel, ModelCalculation, RateHet};
+#[cfg(test)]
+use crate::models::ModelCalculation;
+use crate::models::{DistanceModel, RateHet};
 use nanorand::{Rng, WyRand};
 use std::collections::HashMap;
 
 /// A typed multiple sequence alignment (MSA).
 ///
-/// Sequences are stored as pre-encoded symbol vectors rather than raw strings,
-/// so model calculations never need to re-parse characters. All sequences must
-/// have the same length (ragged alignments are rejected at insertion time).
-///
-/// The type parameter `A` selects the alphabet; use `MSA::<DNA>` or
-/// `MSA::<Protein>`. Build an MSA from raw strings with [`push`](MSA::push),
-/// [`from_unnamed_sequences`](MSA::from_unnamed_sequences), or by collecting
-/// from an iterator of `(String, String)` tuples via the [`FromIterator`] impl.
+/// All sequences have the same length; [`push`](MSA::push) rejects a ragged one.
+#[allow(clippy::upper_case_acronyms)]
 pub struct MSA<A: AlphabetEncoding> {
     /// Sequence identifiers in insertion order.
     pub identifiers: Vec<String>,
@@ -51,11 +42,13 @@ impl<A: AlphabetEncoding> MSA<A> {
     }
 
     /// Checks if the MSA is empty.
+    #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.sequences.is_empty()
     }
 
     /// Returns the number of sequences in the MSA.
+    #[cfg(test)]
     pub fn len(&self) -> usize {
         self.sequences.len()
     }
@@ -113,6 +106,7 @@ impl<A: AlphabetEncoding> MSA<A> {
     }
 
     /// Creates an MSA from raw sequences, assigning `Seq0`, `Seq1`, … as identifiers.
+    #[cfg(test)]
     pub fn from_unnamed_sequences(sequences: Vec<String>) -> Result<Self, String> {
         let mut msa = MSA::new();
         for (i, seq) in sequences.into_iter().enumerate() {
@@ -159,7 +153,8 @@ impl<A: AlphabetEncoding> MSA<A> {
     /// the alphabet: DNA models (`JukesCantor`, `Kimura2P`, `PDiff`) for
     /// `MSA::<DNA>`, and protein models (`Poisson`, `PDiff`) for
     /// `MSA::<Protein>`. Pass [`RateHet::NONE`] for the classic, uncorrected models.
-    pub fn into_dist<M>(&self, rates: RateHet) -> DistMat
+    #[cfg(test)]
+    pub fn to_dist<M>(&self, rates: RateHet) -> DistMat
     where
         M: ModelCalculation<A> + Send + Sync,
         A: Sync,
@@ -168,9 +163,9 @@ impl<A: AlphabetEncoding> MSA<A> {
         DistMat::from_msa::<M, A>(self, rates)
     }
 
-    /// Like [`into_dist`](MSA::into_dist) for a model given as a value (see
+    /// Like [`to_dist`](MSA::to_dist) for a model given as a value (see
     /// [`DistanceModel`]), e.g. one built from a user-supplied rate matrix.
-    pub fn into_dist_with<D>(&self, model: &D, rates: RateHet) -> DistMat
+    pub fn to_dist_with<D>(&self, model: &D, rates: RateHet) -> DistMat
     where
         D: DistanceModel<A> + ?Sized,
         A: Sync,
@@ -388,22 +383,22 @@ mod tests {
     }
 
     #[test]
-    fn test_msa_into_dist_dna() {
+    fn test_msa_to_dist_dna() {
         let mut msa = MSA::<DNA>::new();
         msa.push("seq1".into(), "ACGT".into()).unwrap();
         msa.push("seq2".into(), "AGGT".into()).unwrap();
-        let dist_mat = msa.into_dist::<crate::models::PDiff>(crate::models::RateHet::NONE);
+        let dist_mat = msa.to_dist::<crate::models::PDiff>(crate::models::RateHet::NONE);
         assert_eq!(dist_mat.names.len(), 2);
     }
 
     #[test]
-    fn test_msa_into_dist_protein() {
+    fn test_msa_to_dist_protein() {
         let mut msa = MSA::<Protein>::new();
         msa.push("prot1".into(), "ACDEFGHIKLMNPQRSTVWY".into())
             .unwrap();
         msa.push("prot2".into(), "ACDEFGHIKLMNPQRSTVWY".into())
             .unwrap();
-        let dist_mat = msa.into_dist::<crate::models::PDiff>(crate::models::RateHet::NONE);
+        let dist_mat = msa.to_dist::<crate::models::PDiff>(crate::models::RateHet::NONE);
         assert_eq!(dist_mat.names.len(), 2);
     }
 }

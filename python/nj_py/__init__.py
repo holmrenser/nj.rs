@@ -114,89 +114,32 @@ def nj(
     max_distance: float | None = None,
     on_event: Callable[[NJEvent], None] | None = None,
 ) -> NJResult:
-    """Infer a Neighbor-Joining tree and return an ``NJResult`` dict.
+    """Build a neighbor-joining tree.
 
     Args:
-        msa: Aligned sequences as a list of ``{"identifier": ..., "sequence": ...}``
-            dicts. All sequences must have the same length.
-        substitution_model: Distance model. DNA: ``"PDiff"``, ``"JukesCantor"``,
-            ``"Kimura2P"``, ``"TajimaNei"``, ``"Tamura"``, ``"Gtr"`` (needs ``gtr_rates``), ``"Hky"`` and ``"F84"`` (need ``kappa``),
-            ``"EmpiricalGtr"``. Protein: ``"PDiff"``,
-            ``"Poisson"``, ``"KimuraProtein"``, the maximum-likelihood matrices ``"Lg"``,
-            ``"Wag"``, ``"Jtt"``, ``"JttDcmut"``, ``"Dayhoff"``, ``"DayhoffDcmut"``, and
-            ``"Custom"`` (needs ``matrix``).
-            Alphabet is auto-detected; passing an incompatible model raises
-            ``ValueError``.
-        n_bootstrap_samples: Number of bootstrap replicates used to annotate
-            internal nodes with support values. ``0`` disables bootstrapping.
-        gamma_shape: Gamma rate-heterogeneity shape parameter ``alpha`` (must be
-            ``> 0``). ``None`` (default) uses uniform substitution rates. No effect
-            on the ``"PDiff"`` model.
-        p_invar: Proportion of invariant sites in ``[0, 1)``. ``None`` (default)
-            disables the invariant-sites correction. No effect on ``"PDiff"``.
-        matrix: Rate matrix for ``substitution_model="Custom"`` (and only then), as
-            text in PAML layout: the strict lower triangle of the symmetric
-            exchangeability matrix by rows (1, 2, ..., 19 numbers), then the 20
-            amino-acid frequencies, in the order ``ARNDCQEGHILKMFPSTWYV``. The
-            distance of each pair is the maximum-likelihood estimate under this
-            model (protein only for now). Anything after the numbers is ignored.
-        gtr_rates: Exchangeabilities of the ``"Gtr"`` model (and only then): six relative
-            values in the order ``AC, AG, AT, CG, CT, GT``. There is no default. HKY85 is
-            ``[1, k, 1, 1, k, 1]``; all equal is F81. The distance of each pair is the
-            maximum-likelihood estimate under the model (DNA only).
-        base_frequencies: Base frequencies ``A, C, G, T`` for ``"Gtr"``, ``"Hky"`` and ``"F84"``.
-            ``None`` (default) pools them over all unambiguous bases of the alignment.
-        kappa: ``>= 0``, required for ``"Hky"`` and ``"F84"`` (and only then). For ``"Hky"`` it is the
-            ratio of the transition rate to the transversion rate (``1`` is F81). For ``"F84"``
-            transitions get an extra rate ``kappa / piR`` (A<->G) and ``kappa / piY`` (C<->T) on top
-            of the transversion rate, so ``0`` is F81. ``base_frequencies`` is optional for both.
-        max_distance: Distance (substitutions per site) given to sequence pairs
-            whose distance is not finite because they are saturated for the model.
-            Neighbor-joining cannot use infinite distances, so these pairs are set to
-            this value and a ``"Log"`` warning event reports how many; the run
-            continues, including bootstrap replicates. Must be finite and ``> 0``.
-            ``None`` (default) uses ``10.0``. The returned ``distance_matrix`` and
-            ``average_distance`` use the capped values; the standalone
-            :func:`distance_matrix` and :func:`average_distance` return raw
-            estimates.
-        on_event: Optional callable invoked with a dict for each algorithm event.
-            The dict always has a ``"type"`` key. Bootstrap progress events look
-            like ``{"type": "BootstrapProgress", "completed": 5, "total": 100}``.
-            Stage events include ``"MsaValidated"``, ``"AlphabetDetected"``,
-            ``"ComputingDistances"``, ``"RunningNJ"``, ``"BootstrapStarted"``,
-            ``"AnnotatingBootstrap"``, and ``"Log"``.
+        msa: Aligned sequences, ``{"identifier": ..., "sequence": ...}`` dicts of equal length.
+        substitution_model: Distance model; it must fit the detected alphabet. See
+            https://github.com/holmrenser/nj.rs/blob/main/docs/models.md
+        n_bootstrap_samples: Bootstrap replicates; ``0`` disables bootstrapping.
+        return_distance_matrix: Also return the distance matrix.
+        return_average_distance: Also return the mean pairwise distance.
+        gamma_shape: Gamma rate-variation shape ``alpha > 0``; ``None`` for uniform rates.
+        p_invar: Proportion of invariant sites in ``[0, 1)``.
+        matrix: PAML-layout rate matrix, required for ``"Custom"``.
+        gtr_rates: Exchangeabilities ``AC, AG, AT, CG, CT, GT``, required for ``"Gtr"``.
+        base_frequencies: ``A, C, G, T`` for ``"Gtr"``, ``"Hky"`` and ``"F84"``; pooled from
+            the alignment by default.
+        kappa: Required for ``"Hky"`` (transition/transversion rate ratio) and ``"F84"``.
+        max_distance: Distance given to saturated pairs (default ``10.0``); a ``"Log"``
+            warning event reports how many were capped.
+        on_event: Called with event dicts such as
+            ``{"type": "BootstrapProgress", "completed": 5, "total": 100}``.
 
     Returns:
-        A dict with a ``"newick"`` key (e.g. ``"(A:0.1,B:0.2);"``), plus
-        ``"distance_matrix"`` / ``"average_distance"`` when requested via
-        ``return_distance_matrix`` / ``return_average_distance``.
+        ``{"newick": ...}``, plus ``"distance_matrix"`` and ``"average_distance"`` if requested.
 
     Raises:
-        ValueError: If the MSA is empty, a model is incompatible with the
-            detected alphabet, or the NJ algorithm fails internally.
-
-    Example::
-
-        from tqdm import tqdm
-        from nj_py import nj
-
-        sequences = [
-            {"identifier": "human", "sequence": "ACGTACGT"},
-            {"identifier": "chimp", "sequence": "ACGCACGT"},
-            {"identifier": "mouse", "sequence": "TCGTACGT"},
-        ]
-
-        with tqdm() as bar:
-            def on_event(event):
-                if event["type"] == "BootstrapStarted":
-                    bar.reset(total=event["total"])
-                elif event["type"] == "BootstrapProgress":
-                    bar.update(1)
-
-            result = nj(sequences, substitution_model="JukesCantor",
-                        n_bootstrap_samples=100, on_event=on_event)
-
-        print(result["newick"])
+        ValueError: On invalid input, parameters or model/alphabet combination.
     """
     return _nj(
         {
@@ -228,46 +171,15 @@ def distance_matrix(
     base_frequencies: list[float] | None = None,
     kappa: float | None = None,
 ) -> DistanceResult:
-    """Compute pairwise distances and return a full symmetric distance matrix.
+    """Compute the pairwise distance matrix (saturated pairs are ``inf``).
 
-    Args:
-        msa: Aligned sequences as a list of ``{"identifier": ..., "sequence": ...}``
-            dicts. All sequences must have the same length.
-        substitution_model: Distance model. DNA: ``"PDiff"``, ``"JukesCantor"``,
-            ``"Kimura2P"``, ``"TajimaNei"``, ``"Tamura"``, ``"Gtr"`` (needs ``gtr_rates``), ``"Hky"`` and ``"F84"`` (need ``kappa``),
-            ``"EmpiricalGtr"``. Protein: ``"PDiff"``,
-            ``"Poisson"``, ``"KimuraProtein"``, the maximum-likelihood matrices ``"Lg"``,
-            ``"Wag"``, ``"Jtt"``, ``"JttDcmut"``, ``"Dayhoff"``, ``"DayhoffDcmut"``, and
-            ``"Custom"`` (needs ``matrix``).
-            Alphabet is auto-detected; passing an incompatible model raises
-            ``ValueError``.
-        matrix: Rate matrix for ``"Custom"`` (and only then), as PAML-layout text;
-            see :func:`nj`.
-        gtr_rates: Exchangeabilities of ``"Gtr"``; see :func:`nj`.
-        base_frequencies: Base frequencies of ``"Gtr"``, ``"Hky"`` and ``"F84"``; see :func:`nj`.
-        kappa: The ``kappa`` of ``"Hky"`` and ``"F84"``; see :func:`nj`.
+    Arguments as for :func:`nj`.
 
     Returns:
-        A dict with keys ``"names"`` (list of taxon names) and ``"matrix"``
-        (n×n list of lists of floats, symmetric, diagonal zero).
+        ``{"names": [...], "matrix": [[...]]}``, symmetric with a zero diagonal.
 
     Raises:
-        ValueError: If the MSA is empty, a model is incompatible with the
-            detected alphabet, or sequences have unequal length.
-
-    Example::
-
-        from nj_py import distance_matrix
-
-        sequences = [
-            {"identifier": "human", "sequence": "ACGTACGT"},
-            {"identifier": "chimp", "sequence": "ACGCACGT"},
-            {"identifier": "mouse", "sequence": "TCGTACGT"},
-        ]
-
-        result = distance_matrix(sequences)
-        # result["names"] == ["human", "chimp", "mouse"]
-        # result["matrix"][0][1]  # distance between human and chimp
+        ValueError: On invalid input, parameters or model/alphabet combination.
     """
     return _distance_matrix(
         {
@@ -294,31 +206,12 @@ def average_distance(
     base_frequencies: list[float] | None = None,
     kappa: float | None = None,
 ) -> float:
-    """Compute the mean of all n*(n-1)/2 unique pairwise distances.
+    """Compute the mean pairwise distance (``0.0`` for fewer than two sequences).
 
-    Args:
-        msa: Aligned sequences as a list of ``{"identifier": ..., "sequence": ...}``
-            dicts. All sequences must have the same length.
-        substitution_model: Distance model. DNA: ``"PDiff"``, ``"JukesCantor"``,
-            ``"Kimura2P"``, ``"TajimaNei"``, ``"Tamura"``, ``"Gtr"`` (needs ``gtr_rates``), ``"Hky"`` and ``"F84"`` (need ``kappa``),
-            ``"EmpiricalGtr"``. Protein: ``"PDiff"``,
-            ``"Poisson"``, ``"KimuraProtein"``, the maximum-likelihood matrices ``"Lg"``,
-            ``"Wag"``, ``"Jtt"``, ``"JttDcmut"``, ``"Dayhoff"``, ``"DayhoffDcmut"``, and
-            ``"Custom"`` (needs ``matrix``).
-            Alphabet is auto-detected; passing an incompatible model raises
-            ``ValueError``.
-        matrix: Rate matrix for ``"Custom"`` (and only then), as PAML-layout text;
-            see :func:`nj`.
-        gtr_rates: Exchangeabilities of ``"Gtr"``; see :func:`nj`.
-        base_frequencies: Base frequencies of ``"Gtr"``, ``"Hky"`` and ``"F84"``; see :func:`nj`.
-        kappa: The ``kappa`` of ``"Hky"`` and ``"F84"``; see :func:`nj`.
-
-    Returns:
-        Mean pairwise distance as a float. Returns ``0.0`` for fewer than 2 taxa.
+    Arguments as for :func:`nj`.
 
     Raises:
-        ValueError: If the MSA is empty, a model is incompatible with the
-            detected alphabet, or sequences have unequal length.
+        ValueError: On invalid input, parameters or model/alphabet combination.
     """
     return _average_distance(
         {

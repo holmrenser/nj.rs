@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use crate::alphabet::Alphabet;
+use crate::alphabet::{Alphabet, AlphabetEncoding, DNA, Protein};
 use crate::config::{DEFAULT_MAX_DISTANCE, SequenceObject};
 use crate::error::NJError;
 use crate::event::{LogLevel, NJEvent};
@@ -21,8 +21,15 @@ pub(crate) struct ModelOptions<'a> {
 /// Checks that each option is present exactly for the model that uses it: `matrix` for `Custom`,
 /// `gtr_rates` for `Gtr` and `kappa` for `F84` and `Hky` (`base_frequencies` is optional for all three),
 /// and none for any other model.
-pub(crate) fn validate_model_options(model: &SubstitutionModel, opts: &ModelOptions<'_>) -> Result<(), NJError> {
-    let err = |reason: &str| Err(NJError::InvalidMatrix { reason: reason.to_string() });
+pub(crate) fn validate_model_options(
+    model: &SubstitutionModel,
+    opts: &ModelOptions<'_>,
+) -> Result<(), NJError> {
+    let err = |reason: &str| {
+        Err(NJError::InvalidModelOptions {
+            reason: reason.to_string(),
+        })
+    };
     match model {
         SubstitutionModel::Custom => {
             if opts.matrix.is_none() {
@@ -31,18 +38,22 @@ pub(crate) fn validate_model_options(model: &SubstitutionModel, opts: &ModelOpti
         }
         SubstitutionModel::Gtr => {
             if opts.gtr_rates.is_none() {
-                return err("the 'Gtr' model needs its six exchangeabilities (AC, AG, AT, CG, CT, GT) in `gtr_rates`");
+                return err(
+                    "the 'Gtr' model needs its six exchangeabilities (AC, AG, AT, CG, CT, GT) in `gtr_rates`",
+                );
             }
         }
         SubstitutionModel::F84 => {
             if opts.kappa.is_none() {
-                return err("the 'F84' model needs its `kappa` (the extra transition rate; 0 is F81)");
+                return err(
+                    "the 'F84' model needs its `kappa` (the extra transition rate; 0 is F81)",
+                );
             }
         }
-        SubstitutionModel::Hky => {
-            if opts.kappa.is_none() {
-                return err("the 'Hky' model needs its `kappa` (the transition/transversion rate ratio)");
-            }
+        SubstitutionModel::Hky if opts.kappa.is_none() => {
+            return err(
+                "the 'Hky' model needs its `kappa` (the transition/transversion rate ratio)",
+            );
         }
         _ => {}
     }
@@ -94,12 +105,7 @@ pub(crate) fn validate_msa(msa: &[SequenceObject]) -> Result<(), NJError> {
     Ok(())
 }
 
-/// Validates the among-site rate-variation parameters and packs them into a
-/// [`RateHet`].
-///
-/// `gamma_shape`, if present, must be finite and strictly positive; `p_invar`,
-/// if present, must be finite and in `[0, 1)`. A missing `p_invar` defaults to
-/// `0.0` (no invariant-sites correction).
+/// Checks `gamma_shape > 0` and `p_invar` in `[0, 1)`.
 pub(crate) fn validate_rate_params(
     gamma_shape: Option<f64>,
     p_invar: Option<f64>,
@@ -129,13 +135,7 @@ pub(crate) fn validate_max_distance(max_distance: Option<f64>) -> Result<f64, NJ
     }
 }
 
-/// Heuristically detects whether the MSA contains DNA or protein sequences.
-///
-/// Returns [`Alphabet::DNA`] unless any sequence contains a byte that is not
-/// in the DNA character set (case-insensitive), in which case
-/// [`Alphabet::Protein`] is returned. The DNA set includes standard bases
-/// `{A, C, G, T}`, uridine `U` (RNA), `N` (unknown), gap `-`, and all 11
-/// IUPAC ambiguity codes `{R, Y, S, W, K, M, B, D, H, V}`.
+/// DNA unless some character is outside `ACGTUN-` and the IUPAC codes (case-insensitive).
 pub(crate) fn detect_alphabet(msa: &[SequenceObject]) -> Alphabet {
     let mut is_protein = false;
 
@@ -159,21 +159,25 @@ pub(crate) fn detect_alphabet(msa: &[SequenceObject]) -> Alphabet {
     }
 }
 
-/// Emits a `Warning`-level [`NJEvent::Log`] for any sequence consisting entirely
-/// of gap characters. Such sequences have no comparable sites, so every pairwise
-/// distance involving them is `0.0` ([`crate::models`]); surfacing a warning makes
-/// that otherwise-silent behaviour observable. No-op when `on_event` is `None`.
+/// Warns about sequences with no real state (only gaps, `N`/`X` or ambiguity codes), whose
+/// distances are all `0`.
 pub(crate) fn warn_degenerate_sequences(
     msa: &[SequenceObject],
+    alphabet: &Alphabet,
     on_event: Option<&dyn Fn(NJEvent)>,
 ) {
     let Some(cb) = on_event else { return };
+    let is_state = |b: u8| match alphabet {
+        Alphabet::DNA => (DNA::encode(b) as usize) < DNA::N_STATES,
+        Alphabet::Protein => (Protein::encode(b) as usize) < Protein::N_STATES,
+    };
     for s in msa {
-        if !s.sequence.is_empty() && s.sequence.bytes().all(|b| b == b'-') {
+        if !s.sequence.is_empty() && !s.sequence.bytes().any(is_state) {
             cb(NJEvent::Log {
                 level: LogLevel::Warning,
                 message: format!(
-                    "Sequence '{}' contains only gaps; its pairwise distances will be 0.0",
+                    "Sequence '{}' contains only gaps or unknown characters; its pairwise \
+                     distances will be 0.0",
                     s.identifier
                 ),
             });

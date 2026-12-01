@@ -1,31 +1,20 @@
-//! Lower-triangular pairwise distance matrix and entry point for NJ.
-//!
-//! [`DistMat`] stores only the `n*(n-1)/2` strictly lower-triangular entries
-//! in a flat `Vec<f64>`, keeping memory at O(n²/2). Access and mutation via
-//! [`get`](DistMat::get) / [`set`](DistMat::set) are symmetric, so callers
-//! never need to worry about index ordering. Build from an [`MSA`] via
-//! [`DistMat::from_msa`] (or the [`MSA::into_dist`] convenience wrapper), then
-//! call [`neighbor_joining`](DistMat::neighbor_joining) to run the algorithm.
+//! Pairwise distance matrices.
 
-use crate::MSA;
 use crate::alphabet::AlphabetEncoding;
-use crate::models::{DistanceModel, ModelCalculation, RateHet, Static};
-use crate::prepared::Prepared;
+use crate::models::{DistanceModel, RateHet};
+#[cfg(test)]
+use crate::models::{ModelCalculation, Static};
+use crate::msa::MSA;
 use crate::nj::NJState;
+use crate::prepared::Prepared;
 use crate::tree::TreeNode;
 use serde::{Deserialize, Serialize};
 
 /// Rows per block in [`DistMat::from_prepared`].
 const ROW_BLOCK: usize = 16;
 
-/// Lower-triangular pairwise distance matrix.
-///
-/// For `n` taxa, only the `n*(n-1)/2` strictly lower-triangular entries
-/// (`i > j`) are stored in a flat `Vec<f64>`, in row-major order. Diagonal
-/// entries (`d(i,i)`) are always treated as `0.0` and are never stored.
-/// Symmetry is maintained by [`get`](DistMat::get) and
-/// [`set`](DistMat::set): accessing or writing `(i, j)` and `(j, i)` always
-/// refer to the same stored element.
+/// Symmetric distance matrix storing the `n(n−1)/2` entries below the diagonal, by rows.
+/// [`get`](DistMat::get) and [`set`](DistMat::set) accept either index order.
 #[derive(Clone, Debug)]
 pub struct DistMat {
     /// Flat storage for the strictly lower-triangular entries, packed in
@@ -74,6 +63,7 @@ impl DistMat {
     }
 
     /// Sets the distance between nodes i and j.
+    #[cfg(test)]
     pub fn set(&mut self, i: usize, j: usize, val: f64) {
         if i != j {
             let index = self.idx(i, j);
@@ -102,15 +92,8 @@ impl DistMat {
         capped
     }
 
-    /// Computes a pairwise distance matrix from an MSA using substitution model `M`.
-    ///
-    /// Iterates over all `n*(n-1)/2` sequence pairs and fills the lower triangle
-    /// using [`pairwise_distance`]. When the `parallel` feature is enabled, pairs
-    /// are computed in parallel on the Rayon thread pool. Prefer [`MSA::into_dist`]
-    /// over calling this directly.
-    ///
-    /// The `Send + Sync` bounds are required for the `parallel` feature and are
-    /// trivially satisfied by all built-in alphabet and model types.
+    /// Distance matrix of an MSA under model `M` (parallel with the `parallel` feature).
+    #[cfg(test)]
     pub fn from_msa<M, A>(msa: &MSA<A>, rates: RateHet) -> DistMat
     where
         M: ModelCalculation<A> + Send + Sync,
@@ -134,12 +117,14 @@ impl DistMat {
 
     /// Computes the matrix from a [`Prepared`] alignment.
     ///
-    /// Rows are processed in blocks of [`ROW_BLOCK`]; each block owns a contiguous slice of
-    /// the packed triangle and is filled column by column, so one sequence `j` is reused
-    /// by every row of the block and the results are written in place (no per-pair
-    /// intermediate vectors). With the `parallel` feature the blocks run on the Rayon
-    /// thread pool.
-    pub fn from_prepared<A, D>(model: &D, data: &Prepared<'_, A>, names: Vec<String>, rates: RateHet) -> DistMat
+    /// Rows are filled in place in blocks of `ROW_BLOCK`, column by column, so sequence `j` is
+    /// reused across the block; blocks run in parallel with the `parallel` feature.
+    pub fn from_prepared<A, D>(
+        model: &D,
+        data: &Prepared<'_, A>,
+        names: Vec<String>,
+        rates: RateHet,
+    ) -> DistMat
     where
         D: DistanceModel<A> + ?Sized,
         A: AlphabetEncoding + Sync,
@@ -189,7 +174,10 @@ impl DistMat {
         let matrix = (0..n)
             .map(|i| (0..n).map(|j| self.get(i, j)).collect())
             .collect();
-        DistanceResult { names: self.names, matrix }
+        DistanceResult {
+            names: self.names,
+            matrix,
+        }
     }
 
     /// Borrows `self` to produce a [`DistanceResult`] without consuming the matrix.
@@ -200,7 +188,10 @@ impl DistMat {
         let matrix = (0..n)
             .map(|i| (0..n).map(|j| self.get(i, j)).collect())
             .collect();
-        DistanceResult { names: self.names.clone(), matrix }
+        DistanceResult {
+            names: self.names.clone(),
+            matrix,
+        }
     }
 
     /// Returns the mean of all `n*(n-1)/2` unique pairwise distances.
@@ -235,10 +226,7 @@ impl DistMat {
     }
 }
 
-/// Serializable pairwise distance matrix returned by [`crate::distance_matrix`].
-///
-/// Expands the internal lower-triangular storage to a full symmetric n×n matrix
-/// for ease of consumption in JSON, Python, and TypeScript.
+/// Full symmetric distance matrix, as returned by [`crate::distance_matrix()`].
 #[derive(Clone, Debug, PartialEq, ts_rs::TS, Serialize, Deserialize)]
 #[ts(export, export_to = "../../wasm/types/lib_types.ts")]
 pub struct DistanceResult {
@@ -306,7 +294,10 @@ mod tests {
         d.set(4, 0, f64::INFINITY);
         d.cap_non_finite(10.0);
         let newick = d.neighbor_joining().unwrap().to_newick();
-        assert!(!newick.contains("NaN") && !newick.contains("inf"), "{newick}");
+        assert!(
+            !newick.contains("NaN") && !newick.contains("inf"),
+            "{newick}"
+        );
     }
 
     /// Recursively collects the names of all leaf nodes in the given NJNode tree.
@@ -355,7 +346,7 @@ mod tests {
         // seq0 vs seq1 differ at middle position only
         let seqs: Vec<String> = vec!["ACG".into(), "ATG".into(), "A-G".into()];
         let msa = MSA::<DNA>::from_unnamed_sequences(seqs).unwrap();
-        let mat = msa.into_dist::<PDiff>(RateHet::NONE);
+        let mat = msa.to_dist::<PDiff>(RateHet::NONE);
         // names default Seq0, Seq1, Seq2
         assert_eq!(mat.names, vec!["Seq0", "Seq1", "Seq2"]);
         // seq0 vs seq1: one mismatch across three aligned positions -> 1/3
@@ -372,7 +363,7 @@ mod tests {
         // n_comparable=2, diffs=1 (T vs C at pos 1), so 1/2.
         let seqs: Vec<String> = vec!["AT-".into(), "ACG".into()];
         let msa = MSA::<DNA>::from_unnamed_sequences(seqs).unwrap();
-        let mat = msa.into_dist::<PDiff>(RateHet::NONE);
+        let mat = msa.to_dist::<PDiff>(RateHet::NONE);
 
         assert!((mat.get(0, 1) - (1.0 / 2.0)).abs() < 1e-12);
     }
@@ -382,7 +373,7 @@ mod tests {
         // no non-gap mismatches are counted, so the distance remains 0.0
         let seqs = vec![("X".into(), "A--".into()), ("Y".into(), "--A".into())];
         let msa = MSA::<DNA>::from_iter(seqs);
-        let mat = msa.into_dist::<PDiff>(RateHet::NONE);
+        let mat = msa.to_dist::<PDiff>(RateHet::NONE);
         assert_eq!(mat.names, vec!["X", "Y"]);
         assert!((mat.get(0, 1) - 0.0).abs() < 1e-12);
     }
@@ -509,9 +500,16 @@ mod tests {
         }
     }
 
-    fn random_msa<A: AlphabetEncoding>(rng: &mut Rng, alphabet: &[u8], n: usize, len: usize) -> MSA<A> {
+    fn random_msa<A: AlphabetEncoding>(
+        rng: &mut Rng,
+        alphabet: &[u8],
+        n: usize,
+        len: usize,
+    ) -> MSA<A> {
         let pairs = (0..n).map(|i| {
-            let seq: String = (0..len).map(|_| alphabet[(rng.next() % alphabet.len() as u64) as usize] as char).collect();
+            let seq: String = (0..len)
+                .map(|_| alphabet[(rng.next() % alphabet.len() as u64) as usize] as char)
+                .collect();
             (format!("s{i}"), seq)
         });
         MSA::<A>::try_from_pairs(pairs).unwrap()
@@ -523,11 +521,16 @@ mod tests {
         A: AlphabetEncoding + Sync,
         A::Symbol: Send + Sync,
     {
-        let got = msa.into_dist::<M>(rates);
+        let got = msa.to_dist::<M>(rates);
         for i in 0..msa.n_sequences {
             for j in 0..i {
-                let want = pairwise_distance_with::<M, A>(&msa.sequences[i], &msa.sequences[j], rates);
-                assert_eq!(got.get(i, j).to_bits(), want.to_bits(), "{what}: pair ({i},{j})");
+                let want =
+                    pairwise_distance_with::<M, A>(&msa.sequences[i], &msa.sequences[j], rates);
+                assert_eq!(
+                    got.get(i, j).to_bits(),
+                    want.to_bits(),
+                    "{what}: pair ({i},{j})"
+                );
             }
         }
     }
@@ -540,7 +543,13 @@ mod tests {
             for len in [1usize, 63, 64, 65, 200] {
                 let msa = random_msa::<DnaAlphabet>(&mut rng, b"ACGTACGTACGTACGTNR-", n, len);
                 let what = format!("n={n} len={len}");
-                for rates in [RateHet::NONE, RateHet { gamma_shape: Some(0.5), p_invar: 0.2 }] {
+                for rates in [
+                    RateHet::NONE,
+                    RateHet {
+                        gamma_shape: Some(0.5),
+                        p_invar: 0.2,
+                    },
+                ] {
                     assert_matches_reference::<PDiff, _>(&msa, rates, &what);
                     assert_matches_reference::<JukesCantor, _>(&msa, rates, &what);
                     assert_matches_reference::<Kimura2P, _>(&msa, rates, &what);
@@ -556,7 +565,8 @@ mod tests {
         let mut rng = Rng(0x0F0F_1234_5678_9ABC);
         for n in [1usize, 2, 16, 17, 40] {
             for len in [1usize, 65, 150] {
-                let msa = random_msa::<ProteinAlphabet>(&mut rng, b"ARNDCQEGHILKMFPSTWYVXX-", n, len);
+                let msa =
+                    random_msa::<ProteinAlphabet>(&mut rng, b"ARNDCQEGHILKMFPSTWYVXX-", n, len);
                 let what = format!("n={n} len={len}");
                 assert_matches_reference::<PDiff, _>(&msa, RateHet::NONE, &what);
                 assert_matches_reference::<Poisson, _>(&msa, RateHet::NONE, &what);

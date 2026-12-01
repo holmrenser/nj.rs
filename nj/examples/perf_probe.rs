@@ -8,7 +8,7 @@
 //! (their difference) and, if requested, a bootstrap run. Models: pdiff, jc, k2p, tn, tamura, gtr, hky, f84, empirical-gtr (DNA); PROBE_GAMMA / PROBE_PINV set rate variation;
 //! pdiff, poisson, kimura-protein (protein). Best of `reps` (default 3).
 
-use nj::models::SubstitutionModel as M;
+use nj::SubstitutionModel as M;
 use nj::{DistConfig, NJConfig, SequenceObject, distance_matrix, nj as run_nj};
 use std::time::Instant;
 
@@ -36,7 +36,13 @@ fn synthetic(alphabet: &[u8], n: usize, l: usize, divergence: f64) -> Vec<Sequen
             identifier: format!("s{i}"),
             sequence: String::from_utf8(
                 base.iter()
-                    .map(|&c| if r.f() < divergence { alphabet[(r.next() % k) as usize] } else { c })
+                    .map(|&c| {
+                        if r.f() < divergence {
+                            alphabet[(r.next() % k) as usize]
+                        } else {
+                            c
+                        }
+                    })
                     .collect(),
             )
             .unwrap(),
@@ -92,14 +98,11 @@ fn main() {
         let _ = distance_matrix(DistConfig {
             msa: msa.clone(),
             substitution_model: model.clone(),
-            alphabet: None,
-            num_threads: None,
             gamma_shape,
             p_invar,
-            matrix: None,
             gtr_rates: gtr_rates.clone(),
-            base_frequencies: None,
             kappa,
+            ..Default::default()
         })
         .unwrap();
     });
@@ -107,17 +110,11 @@ fn main() {
         msa: msa.clone(),
         n_bootstrap_samples: b,
         substitution_model: model.clone(),
-        alphabet: None,
-        num_threads: None,
-        return_distance_matrix: false,
-        return_average_distance: false,
-        max_distance: None,
         gamma_shape,
         p_invar,
-        matrix: None,
         gtr_rates: gtr_rates.clone(),
-        base_frequencies: None,
         kappa,
+        ..Default::default()
     };
     let t_all = best(reps, || {
         let _ = run_nj(conf(0), None).unwrap();

@@ -1,15 +1,8 @@
 //! Empirical protein models: maximum-likelihood distances under a fixed rate matrix.
 //!
-//! A matrix such as WAG or LG is a table of exchangeabilities and frequencies, fixed once
-//! and for all; only the distance `t` of each pair is fitted ([`crate::ml`]). A matrix is a
-//! zero-sized marker type implementing [`ProteinMatrix`], whose [`ReversibleModel`] (with its
-//! eigensystem) is built on first use and shared by every thread. [`ProteinMl`] turns a matrix
-//! into a [`ModelCalculation`], so it plugs into the distance-matrix, NJ and bootstrap code
-//! like every other model.
-//!
-//! Adding a matrix is one data file in PAML layout (strict lower triangle of the
-//! exchangeabilities, then the 20 frequencies, in the order `ARNDCQEGHILKMFPSTWYV`) and one
-//! `protein_matrix!` line.
+//! Each matrix is a marker type implementing [`ProteinMatrix`], whose [`ReversibleModel`] is
+//! built on first use; only `t` is fitted per pair ([`crate::ml`]). Adding a matrix is one
+//! PAML-layout data file and one `protein_matrix!` line.
 
 use std::marker::PhantomData;
 
@@ -28,9 +21,7 @@ pub trait ProteinMatrix: 'static {
 
 /// The ML distance under matrix `M`, as a [`ModelCalculation`] for protein alignments.
 ///
-/// Returns `0.0` for identical (or non-overlapping) sequences and `f64::INFINITY` for a
-/// saturated pair. Gamma rate variation and invariant sites enter the likelihood through
-/// `rates` (see [`ReversibleModel::transition_matrix`]).
+/// Rate variation enters the likelihood.
 pub struct ProteinMl<M>(PhantomData<fn() -> M>);
 
 impl<M: ProteinMatrix> ModelCalculation<Protein> for ProteinMl<M> {
@@ -60,17 +51,6 @@ impl CustomProtein {
         Ok(Self {
             model: ReversibleModel::from_paml(text, 20)?,
         })
-    }
-
-    /// Wraps an existing 20-state model.
-    pub fn new(model: ReversibleModel) -> Result<Self, String> {
-        if model.n_states() != 20 {
-            return Err(format!(
-                "a protein model needs 20 states, got {}",
-                model.n_states()
-            ));
-        }
-        Ok(Self { model })
     }
 }
 
@@ -197,7 +177,7 @@ mod tests {
     #[test]
     fn test_distance_matrix_is_symmetric_finite_and_orders_by_divergence() {
         let msa = alignment(8, 500, 2);
-        let d: DistMat = msa.into_dist::<Ml>(RateHet::NONE);
+        let d: DistMat = msa.to_dist::<Ml>(RateHet::NONE);
         let n = 8;
         for i in 0..n {
             assert_eq!(d.get(i, i), 0.0);
@@ -221,13 +201,10 @@ mod tests {
         let a = "ARNDCQEGHILKMFPSTWYVARNDCQEGHIL";
         let b = "ARNDCQEGHILKMFPSTWYAARNDCQEGHIK";
         let msa = |x: &str, y: &str| {
-            MSA::<Protein>::try_from_pairs(
-                [
-                    ("a".to_string(), x.to_string()),
-                    ("b".to_string(), y.to_string()),
-                ]
-                .into_iter(),
-            )
+            MSA::<Protein>::try_from_pairs([
+                ("a".to_string(), x.to_string()),
+                ("b".to_string(), y.to_string()),
+            ])
             .unwrap()
         };
         let base = msa(a, b);

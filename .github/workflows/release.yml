@@ -65,8 +65,6 @@ jobs:
       - uses: PyO3/maturin-action@v1
         with:
           command: build
-          # The SIMD kernels use `fearless_simd`, which works on stable Rust and picks the
-          # widest instruction set at run time, so wheels need no nightly toolchain.
           rust-toolchain: stable
           # `--features` is listed in full so the build is
           # correct whether maturin merges with or replaces `[tool.maturin] features`.

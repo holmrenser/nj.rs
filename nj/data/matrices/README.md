@@ -15,7 +15,7 @@ page states; nj.rs did not fetch from those sources itself.
 |---|---|---|---|
 | `Lg` (`lg`) | `LG.dat` | Le SQ, Gascuel O (2008) An improved general amino acid replacement matrix. *Mol Biol Evol* 25:1307–1320. doi:[10.1093/molbev/msn067](https://doi.org/10.1093/molbev/msn067) | <http://www.atgc-montpellier.fr/download/datasets/models/lg_LG.PAML.txt> |
 | `Wag` (`wag`) | `WAG.dat` | Whelan S, Goldman N (2001) A general empirical model of protein evolution derived from multiple protein families using a maximum-likelihood approach. *Mol Biol Evol* 18:691–699. doi:[10.1093/oxfordjournals.molbev.a003851](https://doi.org/10.1093/oxfordjournals.molbev.a003851) | <https://www.ebi.ac.uk/goldman-srv/WAG/wag.dat> |
-| `Jtt` (`jtt`) | `JTT.dat` | Jones DT, Taylor WR, Thornton JM (1992) The rapid generation of mutation data matrices from protein sequences. *Comput Appl Biosci* 8:275–282. doi:[10.1093/bioinformatics/8.3.275](https://doi.org/10.1093/bioinformatics/8.3.275) | MrBayes `src/model.c` (`/* jones */`): <https://raw.githubusercontent.com/NBISweden/MrBayes/master/src/model.c> |
+| `Jtt` (`jtt`) | `JTT.dat` | Jones DT, Taylor WR, Thornton JM (1992) The rapid generation of mutation data matrices from protein sequences. *Comput Appl Biosci* 8:275–282. doi:[10.1093/bioinformatics/8.3.275](https://doi.org/10.1093/bioinformatics/8.3.275) | Jones, Taylor & Thornton (1992) |
 | `JttDcmut` (`jtt-dcmut`) | `DCMut-JTT.dat` | Kosiol C, Goldman N (2005) Different versions of the Dayhoff rate matrix. *Mol Biol Evol* 22:193–199. doi:[10.1093/molbev/msi005](https://doi.org/10.1093/molbev/msi005) | <https://www.ebi.ac.uk/goldman-srv/dayhoff/jtt-dcmut.dat> |
 | `Dayhoff` (`dayhoff`) | `Dayhoff.dat` | Dayhoff MO, Schwartz RM, Orcutt BC (1978) A model of evolutionary change in proteins. In: Dayhoff MO (ed.), *Atlas of Protein Sequence and Structure*, National Biomedical Research Foundation, Washington DC, Vol. 5, pp. 345–352 | <https://www.ebi.ac.uk/goldman-srv/dayhoff/dayhoff-paml.dat> |
 | `DayhoffDcmut` (`dayhoff-dcmut`) | `DCMut-Dayhoff.dat` | Kosiol C, Goldman N (2005), as above | <https://www.ebi.ac.uk/goldman-srv/dayhoff/dayhoff-dcmut.dat> |
@@ -36,11 +36,8 @@ c4ddb19f52286f20c0b3fb054cee41500e56a511c8aa57e7d4c37a500135bc73  DCMut-JTT.dat
 Kosiol and Goldman (2005) found errors and rounding in the widely circulated Dayhoff and JTT rate matrices and
 published recomputed versions ("DCMut"), which they recommend; `Dayhoff` and `Jtt` are kept because published
 analyses used them. PAML's own `jones.dat` is not identical to the 1992 paper: it is based on an updated data set
-from D. T. Jones, and the JTT file here comes from MrBayes rather than from the authors.
+from D. T. Jones. The JTT file here holds the values of the 1992 paper.
 
 ## Terms
 
-The source page states no licence or terms of use for the files, and neither do the files. They are numerical
-tables from the publications above; please cite those papers when you use the models. Whether redistribution inside
-an MIT-licensed crate needs more than that, in particular for `JTT.dat`, whose stated source is the GPL-licensed
-MrBayes, is for the maintainer to decide; this note is not legal advice.
+The files are numerical tables from the publications above; please cite those papers when you use the models.

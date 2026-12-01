@@ -1,7 +1,7 @@
 //! The `Custom` model: ML distances under a user-supplied protein rate matrix.
 
-use nj::alphabet::Alphabet;
-use nj::models::SubstitutionModel;
+use nj::Alphabet;
+use nj::SubstitutionModel;
 use nj::{
     DistConfig, NJConfig, NJError, SequenceObject, average_distance, distance_matrix, nj as run_nj,
 };
@@ -107,9 +107,9 @@ fn average_distance_and_distance_matrix_agree() {
     let m = distance_matrix(conf.clone()).unwrap().matrix;
     let mean = average_distance(conf).unwrap();
     let mut sum = 0.0;
-    for i in 0..6 {
-        for j in 0..i {
-            sum += m[i][j];
+    for (i, row) in m.iter().enumerate() {
+        for &d in &row[..i] {
+            sum += d;
         }
     }
     assert!((mean - sum / 15.0).abs() < 1e-12);
@@ -139,22 +139,22 @@ fn the_matrix_must_be_given_for_custom_and_only_then() {
     let msa = family(4);
     let missing = run_nj(nj_conf(msa.clone(), None, 0), None).unwrap_err();
     assert!(
-        matches!(missing, NJError::InvalidMatrix { .. }),
+        matches!(missing, NJError::InvalidModelOptions { .. }),
         "{missing:?}"
     );
-    assert_eq!(missing.code(), "InvalidMatrix");
+    assert_eq!(missing.code(), "InvalidModelOptions");
 
     let mut conf = nj_conf(msa.clone(), Some(EQUAL_RATES), 0);
     conf.substitution_model = SubstitutionModel::Poisson;
     assert!(matches!(
         run_nj(conf, None).unwrap_err(),
-        NJError::InvalidMatrix { .. }
+        NJError::InvalidModelOptions { .. }
     ));
 
     let conf = dist_conf(msa, SubstitutionModel::KimuraProtein, Some(EQUAL_RATES));
     assert!(matches!(
         distance_matrix(conf).unwrap_err(),
-        NJError::InvalidMatrix { .. }
+        NJError::InvalidModelOptions { .. }
     ));
 }
 
@@ -168,13 +168,10 @@ fn malformed_matrices_are_rejected_with_a_reason() {
         let err = distance_matrix(dist_conf(family(3), SubstitutionModel::Custom, Some(text)))
             .unwrap_err();
         assert!(
-            matches!(&err, NJError::InvalidMatrix { reason } if !reason.is_empty()),
+            matches!(&err, NJError::InvalidModelOptions { reason } if !reason.is_empty()),
             "{why}: {err:?}"
         );
-        assert!(
-            err.to_string().contains("Invalid substitution matrix"),
-            "{why}"
-        );
+        assert!(err.to_string().contains("Invalid model options"), "{why}");
     }
 }
 
@@ -300,7 +297,7 @@ fn builtin_models_are_protein_only_and_take_no_matrix() {
         );
         let err = distance_matrix(dist_conf(family(3), model.clone(), Some(text))).unwrap_err();
         assert!(
-            matches!(err, NJError::InvalidMatrix { .. }),
+            matches!(err, NJError::InvalidModelOptions { .. }),
             "{model:?}: {err:?}"
         );
     }

@@ -9,85 +9,46 @@ single version, bumped together via `make bump-{patch,minor,major}`.
 ## [Unreleased]
 
 ### Added
-- **`Hky` model** (explicit `kappa`, the transition/transversion rate ratio; CLI `--kappa`, Python `kappa=`):
-  maximum-likelihood DNA distances under HKY85, i.e. `Gtr` with rates `[1, κ, 1, 1, κ, 1]`; pooled or given base
-  frequencies. Agrees with PAML `baseml` (`model = 4`, fixed κ) to its printed precision.
-- **`F84` model** (explicit `kappa`; CLI `--kappa`, Python `kappa=`): maximum-likelihood DNA distances under
-  Felsenstein's F84 with PAML's `kappa` (`kappa = 0` is F81), with pooled or given base
-  frequencies. Agrees with PAML `baseml` (`model = 3`) to its printed precision.
-- **`EmpiricalGtr` model:** the closed-form GTR distance of Lanave, Tavaré and Rodríguez, with all rates and
-  frequencies estimated from each pair; no parameters. It equals the ML estimate under a GTR model with all rates free
-  (PAML REV) where the estimated rate matrix is valid. For long, low-divergence alignments: a pair with no
-  estimate is infinite and capped by `max_distance`, which happens to a growing share of pairs beyond about one
-  substitution per site (26% at 100 sites and one substitution per site, 0% at 1000 sites).
-- **`Gtr` model: maximum-likelihood DNA distances under a general time-reversible model.** The six
-  exchangeabilities are explicit (`gtr_rates`, order `AC, AG, AT, CG, CT, GT`; CLI `--gtr-rates`,
-  Python `gtr_rates=`), with no default; the base frequencies (`base_frequencies`) default to those
-  pooled over the alignment. Gamma rates, invariant sites, `max_distance` and bootstrap work as for
-  the other models. HKY85 (`[1, κ, 1, 1, κ, 1]`), Tamura–Nei and F81 are special cases. HKY85
-  distances agree with PAML `baseml` to its printed precision. About 0.1 s for 1000 sequences of
-  1000 sites.
-- **Empirical protein models with maximum-likelihood distances: `Lg`, `Wag`, `Jtt`, `JttDcmut`,
-  `Dayhoff`, `DayhoffDcmut`** (CLI `lg`, `wag`, `jtt`, `jtt-dcmut`, `dayhoff`, `dayhoff-dcmut`).
-  For each pair the distance is the `t` that maximises the likelihood of its aligned residue
-  pairs under the matrix, with optional gamma rates and invariant sites. The matrices come from
-  the list at giphy.pasteur.fr; references, sources and checksums are in
-  `nj/data/matrices/README.md`. `JttDcmut` and `DayhoffDcmut` agree with PHYLIP
-  `protdist` (JTT and PAM) to its printed precision.
-- **`Custom` model: maximum-likelihood protein distances under your own rate matrix.** Pass the
-  exchangeabilities and frequencies of a reversible model (WAG, LG, JTT, …) as PAML-layout
-  text in the new `matrix` option (CLI `--matrix FILE`, Python `matrix=`, config field
-  `matrix`); each pair's distance is the `t` that maximises the likelihood of its aligned
-  residue pairs, with gamma rates and invariant sites. Saturated pairs are capped by
-  `max_distance` like every other model. About 3.5–6 µs per pair for the protein ML models, so
-  n = 1000 takes 2–3 s. ML distances are accurate to better than 3·10⁻⁹ relative. New `NJError::InvalidMatrix` (`ValueError` in
-  Python). The per-model options (`matrix`, `gtr_rates`, `base_frequencies`, `kappa`) are each an
-  error with any model but their own.
-- `max_distance` option (default 10.0 substitutions per site) on `NJConfig`, the
-  CLI (`--max-distance`) and the Python `nj()` function: the distance given to a
-  sequence pair whose distance is not finite because the sequences are saturated
-  for the model.
+- **Maximum-likelihood DNA distances:** `Gtr` (explicit `gtr_rates`), `Hky` and `F84` (explicit
+  `kappa`), with base frequencies pooled from the alignment unless `base_frequencies` is given.
+  They agree with PAML `baseml` to its printed precision.
+- **`EmpiricalGtr`:** the closed-form GTR distance with all parameters estimated per pair; for
+  long, low-divergence alignments.
+- **Maximum-likelihood protein distances:** `Lg`, `Wag`, `Jtt`, `JttDcmut`, `Dayhoff`,
+  `DayhoffDcmut`, and `Custom` for your own PAML-layout matrix (`matrix`, CLI `--matrix FILE`).
+  `JttDcmut` and `DayhoffDcmut` agree with PHYLIP `protdist`. New error `NJError::InvalidModelOptions` for a missing,
+  stray or invalid model option.
+- `max_distance` (default 10; CLI `--max-distance`): the distance given to saturated pairs.
+- `NJConfig`, `DistConfig` and `SubstitutionModel` implement `Default`, so Rust callers can
+  write `..Default::default()`. `SubstitutionModel` and `Alphabet` are re-exported at the
+  crate root.
+- [`docs/models.md`](docs/models.md) describes every model.
+- The Python package ships a `py.typed` marker, so type checkers use its annotations.
 
 ### Fixed
-- Saturated sequence pairs no longer produce `NaN`/`inf` branch lengths. With, for
-  example, `JukesCantor` and two sequences differing at every site, the distance is
-  infinite; the NJ update then turned the infinite row sums into `NaN`, and the
-  Newick output contained `:NaN` and `:inf` (and the JSON distance matrix `null`).
-  Non-finite distances are now replaced by `max_distance` before the tree is built,
-  a warning event reports how many pairs were affected, and the run continues.
-  Bootstrap replicates are handled the same way (a single warning reports how many
-  replicates were affected).
+- Saturated pairs no longer produce `NaN`/`inf` branch lengths: they are capped at
+  `max_distance` with a warning event, also in bootstrap replicates.
+- The warning for all-gap sequences now also covers sequences of only `N`, `X` or ambiguity
+  codes, whose distances are likewise all 0.
+- TypeScript types: every config field except `msa` is optional (as at run time; JS callers can
+  now also omit `n_bootstrap_samples` and `substitution_model`), and the optional `NJResult`
+  fields are typed as absent rather than `null`.
 
 ### Changed
-- `nj()` now returns the capped distance matrix and average when
-  `return_distance_matrix` / `return_average_distance` are set, i.e. the values the
-  tree was built from. The standalone `distance_matrix()` and `average_distance()`
-  are unchanged and still return raw estimates, including `inf`.
-- `DistMat::neighbor_joining` returns an error for a matrix containing a non-finite
-  distance instead of silently producing a `NaN` tree; use the new
-  `DistMat::cap_non_finite` first.
-- **Unknown characters are missing data.** `N` (DNA) and `X` (protein) are now
-  excluded per pair, exactly like gaps, in every model. Before, they counted as a
-  distinct state: one `N` against a base was a mismatch and `N` against `N` a match,
-  so a pair differing only by an `N` had a non-zero distance. Alignments containing
-  `N` or `X` now give smaller distances. Ambiguity codes were already read as `N`.
-- The SIMD kernels no longer need a nightly compiler. They are written against
-  `fearless_simd` (stable Rust, safe API) and pick the widest instruction set at run
-  time (NEON, SSE2/SSE4.2/AVX2/AVX-512, WebAssembly SIMD, or a scalar fallback), so
-  source installs and `cargo install` get them too, and the PyPI wheels build on
-  stable. The `simd` Cargo feature is now a no-op. The minimum supported Rust version
-  is 1.89. Protein distances are about 6× faster.
-- DNA distances are computed from bit-planes (four bitmasks per sequence, A/C/G/T) and a
-  pair-count table: `Kimura2P`, `TajimaNei` and `Tamura` are about 40× faster, `PDiff`
-  and `JukesCantor` about 10×, with identical results. The parallel pair loop writes rows
-  in blocks straight into the matrix instead of materialising every `(i, j)` pair and result.
-- Neighbor-joining is about 60× faster: the active rows of the matrix are kept
-  contiguous instead of testing an active-set bit and rebuilding the triangular
-  index for every element, and the row minimum is a SIMD kernel (n=1000: 1.3 s to
-  20 ms; n=2000: 10.3 s to 0.16 s). The
-  Q criterion is now computed as `(m−2)·d − (S_i + S_j)`, which is symmetric in the
-  two nodes; the value can differ from `(m−2)·d − S_i − S_j` in the last bit, so
-  which of two pairs that tie to within rounding is joined first may change.
+- **Smaller public API.** Everything is exported from the crate root (`nj`, `distance_matrix`,
+  `average_distance`, `parse_fasta`, the config, result, event and error types,
+  `SubstitutionModel`, `Alphabet`); the internal modules (`models`, `msa`, `tree`, …) are
+  private. `SubstitutionModel`, `NJError`, `NJEvent`, `LogLevel` and `Alphabet` are
+  `#[non_exhaustive]`, so new models and variants are not breaking changes.
+- **`N` and `X` are missing data** in every model, like gaps. Before, `N` against a base counted
+  as a mismatch, so alignments with `N` or `X` now give smaller distances.
+- `nj()` returns the capped distance matrix and mean when asked for them (the values the tree
+  was built from). `distance_matrix()` and `average_distance()` still return raw estimates.
+- **Faster:** neighbor-joining about 60× (n = 1000: 1.3 s → 20 ms), DNA distances 10–40×
+  (bit-plane pair counts), protein distances about 6×. The `Q` criterion is now
+  `(m−2)·d − (S_i + S_j)`, which can change which of two pairs tied to within rounding joins first.
+- SIMD kernels run on stable Rust (`fearless_simd`, instruction set chosen at run time). The
+  `simd` feature is removed. Minimum supported Rust version: 1.89.
 
 ## [0.0.26] - 2026-11-20
 

@@ -1,18 +1,8 @@
-//! Substitution models for computing pairwise evolutionary distances.
+//! Substitution models: pairwise evolutionary distances from aligned sequences.
 //!
-//! Each model implements [`ModelCalculation::distance`], mapping a pair of
-//! aligned, pre-encoded sequences of equal length to an evolutionary distance.
-//! Columns where either sequence has a gap or an unknown character (`N` for DNA, `X`
-//! for protein) are excluded (pairwise deletion); the number of comparable columns is
-//! the denominator in every formula. An unknown character carries no information about
-//! the distance, so it is neither a match nor a mismatch.
-//!
-//! The count-based models (`PDiff`, `JukesCantor`, `Poisson`, `KimuraProtein`)
-//! share one byte kernel ([`diff_and_comparable`], in [`crate::kernels`]) that
-//! dispatches to the widest SIMD level at run time. `Kimura2P`, `TajimaNei`, and `Tamura` need
-//! per-mismatch classification (transition vs. transversion) or base-composition
-//! tallies; they are functions of the 4×4 pair-count table [`DnaCounts`], exposed as
-//! `from_counts` on each model.
+//! Columns with a gap or an unknown character (`N`, `X`) in either sequence are dropped
+//! per pair. A saturated pair has distance [`f64::INFINITY`]; a pair with no comparable
+//! columns has distance `0`.
 
 use std::marker::PhantomData;
 
@@ -22,19 +12,11 @@ use crate::alphabet::{AlphabetEncoding, DNA, DnaSymbol, Protein, ProteinSymbol};
 use crate::counts::DnaCounts;
 use crate::prepared::Prepared;
 
-/// Among-site rate-variation parameters applied on top of a substitution model.
+/// Among-site rate variation (`+I+Γ`), applied to each model's `−c·ln(arg)` terms.
 ///
-/// Both corrections act on the model's final `−c·ln(arg)` step (a no-op for the
-/// uncorrected [`PDiff`]):
-///
-/// * **Gamma rate heterogeneity** (`gamma_shape` = shape `α`): each `−c·ln(arg)`
-///   term becomes `c·α·(arg^(−1/α) − 1)` (Jin & Nei 1990). Converges back to
-///   `−c·ln(arg)` as `α → ∞`. `None` disables the correction.
-/// * **Invariant sites** (`p_invar` = proportion of invariant sites): observed
-///   divergence proportions are divided by `(1 − p_invar)` before forming `arg`,
-///   and the resulting distance is multiplied by `(1 − p_invar)`.
-///
-/// The two compose: `d = (1 − p_invar) · Σ c·α·(arg(p/(1−p_invar))^(−1/α) − 1)`.
+/// * Gamma (shape `α`): `−c·ln(arg)` becomes `c·α·(arg^(−1/α) − 1)` (Jin & Nei 1990).
+/// * Invariant sites: observed proportions are divided by `(1 − p_invar)` and the
+///   distance is multiplied by `(1 − p_invar)`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RateHet {
     /// Gamma distribution shape parameter `α` (> 0), or `None` for uniform rates.
@@ -44,8 +26,7 @@ pub struct RateHet {
 }
 
 impl RateHet {
-    /// No rate-variation correction (uniform rates, no invariant sites). Yields
-    /// exactly the classic model formulas.
+    /// Uniform rates, no invariant sites: the classic formulas.
     pub const NONE: RateHet = RateHet {
         gamma_shape: None,
         p_invar: 0.0,
@@ -58,12 +39,7 @@ impl Default for RateHet {
     }
 }
 
-/// Applies the rate-variation correction to a single `−coef·ln(arg)` distance term.
-///
-/// With no gamma shape this is the classic `−coef·ln(arg)`; with shape `α` it is
-/// the gamma-corrected `coef·α·(arg^(−1/α) − 1)`. Callers must guarantee
-/// `arg > 0` (the per-model saturation guards do this), so the result is finite
-/// and non-negative.
+/// `−coef·ln(arg)`, gamma-corrected if a shape is given. Requires `arg > 0`.
 #[inline]
 fn corrected_term(coef: f64, arg: f64, gamma_shape: Option<f64>) -> f64 {
     match gamma_shape {
@@ -72,36 +48,20 @@ fn corrected_term(coef: f64, arg: f64, gamma_shape: Option<f64>) -> f64 {
     }
 }
 
-/// Trait for substitution-model distance calculations over a given alphabet.
-///
-/// A model maps two aligned, pre-encoded sequences of equal length to an
-/// evolutionary distance, optionally applying the among-site rate variation in
-/// `rates` ([`RateHet`]). Columns where either sequence has a gap are excluded
-/// from the comparable-site count (pairwise deletion). Implementations return
-/// [`f64::INFINITY`] when the model's formula is undefined for the observed
-/// divergence (saturation) — the NJ algorithm handles infinite distances
-/// gracefully — and `0.0` when there are no comparable (non-gap) columns.
+/// A closed-form model without state.
 pub trait ModelCalculation<A: AlphabetEncoding> {
     /// Computes the pairwise distance between two aligned sequences.
     fn distance(s1: &[A::Symbol], s2: &[A::Symbol], rates: RateHet) -> f64;
 
-    /// Distance between sequences `i` and `j` of a prepared alignment.
-    ///
-    /// The default works on the symbol slices. DNA models override it to read the
-    /// pair counts from the bit-planes, which gives the same result (the counts are
-    /// exact integers) without a pass over the symbols.
+    /// Distance between sequences `i` and `j` of a prepared alignment. DNA models
+    /// override it to read the pair counts from the bit-planes.
     fn distance_prepared(data: &Prepared<'_, A>, i: usize, j: usize, rates: RateHet) -> f64 {
         Self::distance(data.sequence(i), data.sequence(j), rates)
     }
 }
 
-/// A distance model as a value, working on a prepared alignment.
-///
-/// [`ModelCalculation`] models are types without state, which is all the closed-form models
-/// need. A model with run-time parameters (a user-supplied rate matrix, with its eigensystem)
-/// cannot be a type, so the distance-matrix, NJ and bootstrap code is written against this
-/// trait instead. Stateless models are adapted with [`Static`]; there is no dynamic dispatch,
-/// each model monomorphises the pair loop.
+/// A distance model as a value, so that models with run-time parameters (a rate matrix and
+/// its eigensystem) fit. Stateless models are adapted with [`Static`].
 pub trait DistanceModel<A: AlphabetEncoding>: Send + Sync {
     /// Distance between sequences `i` and `j` of `data`: finite and non-negative, `0.0`
     /// when nothing is comparable, `f64::INFINITY` when the pair is saturated.
@@ -131,13 +91,9 @@ impl<A: AlphabetEncoding, M: ModelCalculation<A>> DistanceModel<A> for Static<M>
     }
 }
 
-/// Computes the pairwise distance between two aligned sequences using model `M`,
-/// applying the rate-variation correction in `rates`.
-///
-/// `s1` and `s2` must have equal length (i.e. already be aligned). Thin wrapper
-/// over [`ModelCalculation::distance`]; the stable call site used by
-/// [`crate::distance_matrix`].
+/// Distance between two aligned sequences under model `M`.
 #[inline(always)]
+#[cfg(test)]
 pub fn pairwise_distance_with<M, A>(s1: &[A::Symbol], s2: &[A::Symbol], rates: RateHet) -> f64
 where
     M: ModelCalculation<A>,
@@ -146,9 +102,9 @@ where
     M::distance(s1, s2, rates)
 }
 
-/// Computes the pairwise distance with no rate-variation correction
-/// ([`RateHet::NONE`]). Convenience wrapper over [`pairwise_distance_with`].
+/// [`pairwise_distance_with`] without rate variation.
 #[inline(always)]
+#[cfg(test)]
 pub fn pairwise_distance<M, A>(s1: &[A::Symbol], s2: &[A::Symbol]) -> f64
 where
     M: ModelCalculation<A>,
@@ -157,29 +113,17 @@ where
     pairwise_distance_with::<M, A>(s1, s2, RateHet::NONE)
 }
 
-/// Counts `(n_diff, n_comparable)` over two equal-length encoded sequences.
-///
-/// A column is comparable when both symbols are real states: neither a gap nor the
-/// alphabet's unknown symbol (pairwise deletion). `n_diff` is the number of comparable
-/// columns where the two symbols differ. Shared by every count-based model — they
-/// differ only in how [`ModelCalculation::distance`] maps these two counts to a
-/// distance.
+/// `(n_diff, n_comparable)` over the columns where both symbols are real states.
 #[inline]
 fn diff_and_comparable<A: AlphabetEncoding>(s1: &[A::Symbol], s2: &[A::Symbol]) -> (usize, usize) {
     crate::kernels::count_diff_comparable(A::as_bytes(s1), A::as_bytes(s2), A::N_STATES as u8)
 }
 
-/// p-distance (proportion of differing sites).
-///
-/// `d = n_diff / aln_len`
-///
-/// The simplest possible distance: the raw fraction of alignment columns where
-/// the two sequences differ, ignoring gaps. Valid for both DNA and protein.
-/// Does not correct for multiple substitutions at the same site.
+/// p-distance, the proportion of differing sites: `d = p`. DNA and protein; ignores rate
+/// variation.
 pub struct PDiff;
 
 impl PDiff {
-    /// p-distance from the counts of differing and comparable columns.
     fn from_diff(n_diff: usize, n_comparable: usize) -> f64 {
         if n_comparable == 0 {
             return 0.0;
@@ -190,8 +134,6 @@ impl PDiff {
 
 impl ModelCalculation<DNA> for PDiff {
     fn distance(s1: &[DnaSymbol], s2: &[DnaSymbol], _rates: RateHet) -> f64 {
-        // Raw p-distance has no log-correction step, so rate-variation
-        // parameters do not apply and are ignored.
         let (n_diff, n_comparable) = diff_and_comparable::<DNA>(s1, s2);
         Self::from_diff(n_diff, n_comparable)
     }
@@ -204,24 +146,15 @@ impl ModelCalculation<DNA> for PDiff {
 
 impl ModelCalculation<Protein> for PDiff {
     fn distance(s1: &[ProteinSymbol], s2: &[ProteinSymbol], _rates: RateHet) -> f64 {
-        // Raw p-distance has no log-correction step, so rate-variation
-        // parameters do not apply and are ignored.
         let (n_diff, n_comparable) = diff_and_comparable::<Protein>(s1, s2);
         Self::from_diff(n_diff, n_comparable)
     }
 }
 
-/// Jukes-Cantor (1969) distance for DNA.
-///
-/// `d = -0.75 · ln(1 - (4/3) · p)`
-///
-/// Assumes equal base frequencies and equal substitution rates among all four
-/// nucleotides. Corrects for multiple hits at the same site. Returns
-/// [`f64::INFINITY`] when `p ≥ 0.75` (the formula is undefined at saturation).
+/// Jukes–Cantor (1969), DNA: `d = −¾·ln(1 − 4p/3)`.
 pub struct JukesCantor;
 
 impl JukesCantor {
-    /// Distance from the counts of differing and comparable columns.
     fn from_diff(n_diff: usize, n_comparable: usize, rates: RateHet) -> f64 {
         if n_comparable == 0 {
             return 0.0;
@@ -230,7 +163,7 @@ impl JukesCantor {
         let p = (n_diff as f64 / n_comparable as f64) / scale;
         let arg = 1.0 - (4.0 / 3.0) * p;
         if arg <= 0.0 {
-            f64::INFINITY // distance undefined (saturation)
+            f64::INFINITY
         } else {
             scale * corrected_term(0.75, arg, rates.gamma_shape)
         }
@@ -249,19 +182,12 @@ impl ModelCalculation<DNA> for JukesCantor {
     }
 }
 
-/// Kimura two-parameter (1980) distance for DNA.
-///
-/// `d = -0.5 · ln(1 - 2p - q) - 0.25 · ln(1 - 2q)`
-///
-/// Distinguishes transitions (A↔G, C↔T) from transversions (all other
-/// substitutions), allowing the two classes to have different rates. Returns
-/// [`f64::INFINITY`] when either denominator is non-positive, which occurs at
-/// high divergence or when transversion frequency alone reaches 0.5.
+/// Kimura two-parameter (1980), DNA: `d = −½·ln(1 − 2P − Q) − ¼·ln(1 − 2Q)`, with `P` and
+/// `Q` the proportions of transitions and transversions.
 pub struct Kimura2P;
 
 impl Kimura2P {
-    /// Distance from a pair-count table (`P` and `Q` are the transition and transversion
-    /// proportions of the comparable columns).
+    /// Distance from a pair-count table.
     pub fn from_counts(c: &DnaCounts, rates: RateHet) -> f64 {
         let n_comparable = c.n_comparable();
         if n_comparable == 0 {
@@ -273,7 +199,7 @@ impl Kimura2P {
         let denom1 = 1.0 - 2.0 * p - q;
         let denom2 = 1.0 - 2.0 * q;
         if denom1 <= 0.0 || denom2 <= 0.0 {
-            f64::INFINITY // distance undefined (saturation)
+            f64::INFINITY
         } else {
             scale
                 * (corrected_term(0.5, denom1, rates.gamma_shape)
@@ -292,12 +218,7 @@ impl ModelCalculation<DNA> for Kimura2P {
     }
 }
 
-/// Poisson distance for protein sequences.
-///
-/// `d = -ln(1 - p)`
-///
-/// Assumes all amino acid substitutions occur at equal rates (Poisson process).
-/// Corrects for multiple hits. Returns [`f64::INFINITY`] when `p ≥ 1.0`.
+/// Poisson, protein: `d = −ln(1 − p)`.
 pub struct Poisson;
 
 impl ModelCalculation<Protein> for Poisson {
@@ -310,22 +231,14 @@ impl ModelCalculation<Protein> for Poisson {
         let p = (n_diff as f64 / n_comparable as f64) / scale;
         let arg = 1.0 - p;
         if arg <= 0.0 {
-            f64::INFINITY // distance undefined (saturation)
+            f64::INFINITY
         } else {
             scale * corrected_term(1.0, arg, rates.gamma_shape)
         }
     }
 }
 
-/// Kimura (1983) protein distance.
-///
-/// `d = -ln(1 - p - 0.2 · p²)`
-///
-/// An empirical correction to the [`Poisson`] distance: the extra `0.2 · p²`
-/// term is Kimura's fit to PAM-based distances, giving a better approximation of
-/// amino acid divergence at moderate `p` while staying a fast closed form
-/// (e.g. ClustalW uses it). Returns [`f64::INFINITY`] once the log argument is
-/// non-positive (`p ≳ 0.8541`, the model's saturation point).
+/// Kimura (1983), protein: `d = −ln(1 − p − 0.2·p²)`, an empirical fit to PAM distances.
 pub struct KimuraProtein;
 
 impl ModelCalculation<Protein> for KimuraProtein {
@@ -338,27 +251,20 @@ impl ModelCalculation<Protein> for KimuraProtein {
         let p = (n_diff as f64 / n_comparable as f64) / scale;
         let arg = 1.0 - p - 0.2 * p * p;
         if arg <= 0.0 {
-            f64::INFINITY // distance undefined (saturation)
+            f64::INFINITY
         } else {
             scale * corrected_term(1.0, arg, rates.gamma_shape)
         }
     }
 }
 
-/// Tajima-Nei (1984) distance for DNA.
-///
-/// `d = -b · ln(1 - p/b)`,  `b = ½ · (1 - Σ gᵢ² + p²/h)`
-///
-/// Generalises [`JukesCantor`] to unequal base frequencies: `gᵢ` are the base
-/// frequencies and `h = Σ_{i<j} xᵢⱼ² / (2 gᵢ gⱼ)` aggregates the per-pair
-/// difference frequencies `xᵢⱼ`, all estimated from the two sequences. Reduces
-/// exactly to Jukes-Cantor when base frequencies are equal and substitutions are
-/// uniform. Returns [`f64::INFINITY`] at saturation (`p ≥ b`).
+/// Tajima–Nei (1984), DNA: `d = −b·ln(1 − p/b)`, `b = ½(1 − Σgᵢ² + p²/h)`,
+/// `h = Σ_{i<j} xᵢⱼ²/(2gᵢgⱼ)`, with base frequencies `gᵢ` and pair frequencies `xᵢⱼ` from
+/// the two sequences.
 pub struct TajimaNei;
 
 impl TajimaNei {
-    /// Distance from a pair-count table: base frequencies `gᵢ` come from both sequences,
-    /// the difference frequencies `xᵢⱼ` from the off-diagonal cells.
+    /// Distance from a pair-count table.
     pub fn from_counts(c: &DnaCounts, rates: RateHet) -> f64 {
         const K: usize = 4;
         let n_comparable = c.n_comparable();
@@ -371,7 +277,6 @@ impl TajimaNei {
         if p == 0.0 {
             return 0.0;
         }
-        // Base frequencies g_i (total base observations = 2 · n_comparable).
         let base_count = c.base_counts();
         let mut g = [0.0f64; K];
         let mut sum_g2 = 0.0;
@@ -379,8 +284,7 @@ impl TajimaNei {
             g[k] = base_count[k] as f64 / (2.0 * n);
             sum_g2 += g[k] * g[k];
         }
-        // h = Σ_{i<j} x_ij² / (2 g_i g_j); pairs touching a zero-frequency base
-        // have x_ij = 0 and are skipped to avoid 0/0.
+        // A pair touching a base that does not occur has x_ij = 0: skip it (0/0).
         let mut h = 0.0;
         for i in 0..K {
             for j in (i + 1)..K {
@@ -393,14 +297,12 @@ impl TajimaNei {
         if h <= 0.0 {
             return f64::INFINITY;
         }
-        // `b = ½(1 - Σgᵢ² + p²/h)` is invariant under the invariant-sites scaling:
-        // dividing both `p` and the per-pair `xᵢⱼ` (hence `h`) by `(1 - p_invar)`
-        // leaves `p²/h` unchanged, so `b` is computed from the observed `p`.
+        // `p²/h`, hence `b`, is unchanged by the invariant-sites scaling.
         let b = 0.5 * (1.0 - sum_g2 + (p * p) / h);
         let scale = 1.0 - rates.p_invar;
         let arg = 1.0 - (p / scale) / b;
         if b <= 0.0 || arg <= 0.0 {
-            f64::INFINITY // distance undefined (saturation)
+            f64::INFINITY
         } else {
             scale * corrected_term(b, arg, rates.gamma_shape)
         }
@@ -417,21 +319,12 @@ impl ModelCalculation<DNA> for TajimaNei {
     }
 }
 
-/// Tamura (1992) three-parameter distance for DNA.
-///
-/// `d = -h · ln(1 - P/h - Q) - ½ · (1 - h) · ln(1 - 2Q)`,  `h = 2θ(1-θ)`
-///
-/// Extends [`Kimura2P`] with a correction for GC-content bias: `P` and `Q` are
-/// the transition and transversion proportions and `θ` is the GC content,
-/// estimated from both sequences. Reduces exactly to Kimura two-parameter when
-/// `θ = 0.5`. Transition/transversion classification matches [`Kimura2P`]; `N`
-/// contributes to neither GC content nor transitions. Returns [`f64::INFINITY`]
-/// when either logarithm argument is non-positive (saturation or degenerate GC).
+/// Tamura (1992), DNA: `d = −h·ln(1 − P/h − Q) − ½(1 − h)·ln(1 − 2Q)`, `h = 2θ(1 − θ)`,
+/// with `θ` the GC content of the two sequences. Equals [`Kimura2P`] at `θ = ½`.
 pub struct Tamura;
 
 impl Tamura {
-    /// Distance from a pair-count table: `P`/`Q` are the transition/transversion
-    /// proportions and `θ` the G+C content over both sequences.
+    /// Distance from a pair-count table.
     pub fn from_counts(c: &DnaCounts, rates: RateHet) -> f64 {
         let n_comparable = c.n_comparable();
         let (ti, tv) = (c.transitions(), c.transversions());
@@ -442,8 +335,7 @@ impl Tamura {
         let scale = 1.0 - rates.p_invar;
         let big_p = (ti as f64 / n) / scale;
         let big_q = (tv as f64 / n) / scale;
-        // θ (GC content) is a composition statistic, not a divergence proportion,
-        // so it is not rescaled by the invariant-sites correction.
+        // θ is a composition, not a divergence: not rescaled for invariant sites.
         let base_count = c.base_counts();
         let gc = base_count[1] + base_count[2]; // C and G over both sequences
         let theta = gc as f64 / (2.0 * n);
@@ -470,75 +362,48 @@ impl ModelCalculation<DNA> for Tamura {
     }
 }
 
-/// Available substitution models.
-///
-/// | Variant | Alphabet | Formula |
-/// |---------|----------|---------|
-/// | `PDiff` | DNA, Protein | `p` |
-/// | `JukesCantor` | DNA only | `-0.75 · ln(1 - 4p/3)` |
-/// | `Kimura2P` | DNA only | `-0.5 · ln(1-2p-q) - 0.25 · ln(1-2q)` |
-/// | `TajimaNei` | DNA only | `-b · ln(1 - p/b)` |
-/// | `Tamura` | DNA only | `-h · ln(1 - P/h - Q) - 0.5(1-h)·ln(1-2Q)` |
-/// | `Poisson` | Protein only | `-ln(1 - p)` |
-/// | `KimuraProtein` | Protein only | `-ln(1 - p - 0.2 p²)` |
-/// | `Gtr` | DNA only | ML distance under explicit GTR rates (`gtr_rates`, `base_frequencies`) |
-/// | `Hky` | DNA only | ML distance under HKY85 with explicit `kappa` (`base_frequencies` optional) |
-/// | `F84` | DNA only | ML distance under F84 with explicit `kappa` (`base_frequencies` optional) |
-/// | `EmpiricalGtr` | DNA only | closed-form GTR distance estimated from each pair |
-/// | `Lg`, `Wag`, `Jtt`, `JttDcmut`, `Dayhoff`, `DayhoffDcmut` | Protein only | ML distance under the named empirical matrix |
-/// | `Custom` | Protein only (for now) | ML distance under the matrix in the `matrix` option |
-///
-/// Model–alphabet compatibility is enforced at runtime in [`crate::nj`].
-#[derive(Clone, Debug, ts_rs::TS, Serialize, Deserialize)]
+/// The substitution models. A model that does not fit the alphabet is an error.
+#[derive(Clone, Debug, Default, ts_rs::TS, Serialize, Deserialize)]
 #[ts(export, export_to = "../../wasm/types/lib_types.ts")]
 #[cfg_attr(feature = "cli", derive(clap::ValueEnum))]
+#[non_exhaustive]
 pub enum SubstitutionModel {
-    /// p-distance: raw proportion of differing sites. No multiple-hit correction.
+    /// p-distance: proportion of differing sites (DNA, protein).
+    #[default]
     PDiff,
-    /// Jukes-Cantor (1969): single-rate DNA model with multiple-hit correction.
+    /// Jukes–Cantor 1969 (DNA).
     JukesCantor,
-    /// Kimura two-parameter (1980): separates transition and transversion rates.
+    /// Kimura two-parameter 1980 (DNA).
     Kimura2P,
-    /// Tajima-Nei (1984): DNA model correcting for unequal base frequencies.
+    /// Tajima–Nei 1984 (DNA).
     TajimaNei,
-    /// Tamura (1992): Kimura two-parameter with a GC-content correction.
+    /// Tamura 1992 (DNA).
     Tamura,
-    /// Poisson: equal-rate protein model with multiple-hit correction.
+    /// Poisson (protein).
     Poisson,
-    /// Kimura (1983): empirical protein distance (`Poisson` plus a `0.2 p²` term).
+    /// Kimura 1983 (protein).
     KimuraProtein,
-    /// General time-reversible (GTR) model for DNA: maximum-likelihood distance under explicit
-    /// exchangeabilities (`gtr_rates`) and base frequencies (`base_frequencies`, pooled from the
-    /// alignment when omitted). HKY85, F81 and Tamura–Nei are special cases.
+    /// ML distance under GTR with explicit `gtr_rates` (DNA).
     Gtr,
-    /// HKY85 (Hasegawa, Kishino & Yano 1985) for DNA: maximum-likelihood distance with an explicit
-    /// `kappa`, the ratio of the transition rate to the transversion rate (`kappa = 1` is F81), and
-    /// base frequencies pooled from the alignment unless `base_frequencies` is given.
+    /// ML distance under HKY85 with explicit `kappa` (DNA).
     Hky,
-    /// F84 (Felsenstein 1984) for DNA: maximum-likelihood distance with an explicit `kappa` (the
-    /// extra within-class transition rate, `kappa = 0` is F81) and base frequencies pooled from the
-    /// alignment unless `base_frequencies` is given.
+    /// ML distance under F84 with explicit `kappa` (DNA).
     F84,
-    /// Empirical GTR distance for DNA (Lanave et al. 1984; Rodríguez et al. 1990): the closed-form
-    /// distance of a general time-reversible model whose rates and frequencies are all estimated from
-    /// each pair. Needs no parameters, but is only reliable for long, low-divergence alignments;
-    /// pairs where it does not exist are saturated.
+    /// Closed-form GTR distance estimated per pair (DNA; long, low-divergence alignments).
     EmpiricalGtr,
-    /// Maximum-likelihood distance under the LG matrix (Le & Gascuel 2008).
+    /// ML distance under LG, Le & Gascuel 2008 (protein).
     Lg,
-    /// Maximum-likelihood distance under the WAG matrix (Whelan & Goldman 2001).
+    /// ML distance under WAG, Whelan & Goldman 2001 (protein).
     Wag,
-    /// Maximum-likelihood distance under the JTT matrix (Jones, Taylor & Thornton 1992).
+    /// ML distance under JTT, Jones, Taylor & Thornton 1992 (protein).
     Jtt,
-    /// Maximum-likelihood distance under JTT as recomputed by Kosiol & Goldman (2005), "JTT-DCMut".
+    /// ML distance under JTT-DCMut, Kosiol & Goldman 2005 (protein).
     JttDcmut,
-    /// Maximum-likelihood distance under the Dayhoff matrix (Dayhoff, Schwartz & Orcutt 1978).
+    /// ML distance under Dayhoff, Dayhoff, Schwartz & Orcutt 1978 (protein).
     Dayhoff,
-    /// Maximum-likelihood distance under Dayhoff as recomputed by Kosiol & Goldman (2005), "DCMut".
+    /// ML distance under DCMut-Dayhoff, Kosiol & Goldman 2005 (protein).
     DayhoffDcmut,
-    /// Maximum-likelihood distance under a user-supplied reversible protein rate matrix
-    /// (e.g. WAG, LG, JTT): the exchangeabilities and frequencies are given in the
-    /// `matrix` option, PAML layout. Only the distance of each pair is fitted.
+    /// ML distance under the rate matrix in `matrix`, PAML layout (protein).
     Custom,
 }
 
@@ -904,7 +769,10 @@ mod tests {
         let alpha = 0.5_f64;
         let expected = 0.75 * alpha * ((1.0 - (4.0 / 3.0) * p).powf(-1.0 / alpha) - 1.0);
         let got = JukesCantor::distance(&dna!("ACGTA"), &dna!("AGGTC"), gamma(alpha));
-        assert!((got - expected).abs() < 1e-12, "got={got}, expected={expected}");
+        assert!(
+            (got - expected).abs() < 1e-12,
+            "got={got}, expected={expected}"
+        );
         // Gamma rate variation inflates the distance relative to the uniform-rate model.
         let plain = pairwise_distance::<JukesCantor, DNA>(&dna!("ACGTA"), &dna!("AGGTC"));
         assert!(got > plain, "gamma={got} should exceed plain JC={plain}");
@@ -930,7 +798,10 @@ mod tests {
         let scale = 1.0 - p_inv;
         let expected = scale * (-0.75 * (1.0 - (4.0 / 3.0) * (p / scale)).ln());
         let got = JukesCantor::distance(&dna!("ACGTA"), &dna!("AGGTC"), pinv(p_inv));
-        assert!((got - expected).abs() < 1e-12, "got={got}, expected={expected}");
+        assert!(
+            (got - expected).abs() < 1e-12,
+            "got={got}, expected={expected}"
+        );
     }
 
     #[test]
@@ -943,7 +814,10 @@ mod tests {
         let expected =
             0.5 * alpha * (arg1.powf(-1.0 / alpha) + 0.5 * arg2.powf(-1.0 / alpha) - 1.5);
         let got = Kimura2P::distance(&dna!("AATT"), &dna!("GCTT"), gamma(alpha));
-        assert!((got - expected).abs() < 1e-12, "got={got}, expected={expected}");
+        assert!(
+            (got - expected).abs() < 1e-12,
+            "got={got}, expected={expected}"
+        );
     }
 
     #[test]
@@ -958,7 +832,10 @@ mod tests {
             p_invar: p_inv,
         };
         let got = Poisson::distance(&protein!("ARND"), &protein!("ARNE"), rates);
-        assert!((got - expected).abs() < 1e-12, "got={got}, expected={expected}");
+        assert!(
+            (got - expected).abs() < 1e-12,
+            "got={got}, expected={expected}"
+        );
     }
 
     #[test]
@@ -1026,7 +903,10 @@ mod tests {
     #[test]
     fn test_unknown_is_neither_match_nor_mismatch() {
         // One N against a base used to count as a difference.
-        assert_eq!(pairwise_distance::<PDiff, DNA>(&dna!("ACGTACGTAC"), &dna!("ACGTNCGTAC")), 0.0);
+        assert_eq!(
+            pairwise_distance::<PDiff, DNA>(&dna!("ACGTACGTAC"), &dna!("ACGTNCGTAC")),
+            0.0
+        );
         assert_eq!(
             pairwise_distance::<PDiff, Protein>(&protein!("ARNDCQEGHI"), &protein!("ARNDXQEGHI")),
             0.0
@@ -1044,10 +924,18 @@ mod tests {
             x
         };
         for len in [0usize, 1, 5, 31, 32, 33, 100, 257] {
-            let s1: Vec<DnaSymbol> = (0..len).map(|_| DNA::encode(b"ACGTN-"[(next() % 6) as usize])).collect();
-            let s2: Vec<DnaSymbol> = (0..len).map(|_| DNA::encode(b"ACGTN-"[(next() % 6) as usize])).collect();
+            let s1: Vec<DnaSymbol> = (0..len)
+                .map(|_| DNA::encode(b"ACGTN-"[(next() % 6) as usize]))
+                .collect();
+            let s2: Vec<DnaSymbol> = (0..len)
+                .map(|_| DNA::encode(b"ACGTN-"[(next() % 6) as usize]))
+                .collect();
             let c = DnaCounts::from_symbols(&s1, &s2);
-            assert_eq!((c.n_diff(), c.n_comparable()), diff_and_comparable::<DNA>(&s1, &s2), "len {len}");
+            assert_eq!(
+                (c.n_diff(), c.n_comparable()),
+                diff_and_comparable::<DNA>(&s1, &s2),
+                "len {len}"
+            );
         }
     }
 }
