@@ -69,8 +69,8 @@ fn count_diff_comparable_impl<S: Simd>(
             let vb = S::u8s::from_slice(simd, &b[o..o + w]);
             let comparable = va.simd_lt(limit) & vb.simd_lt(limit);
             let diff = comparable & va.simd_ne(vb);
-            acc_c = acc_c - comparable.to_vector();
-            acc_d = acc_d - diff.to_vector();
+            acc_c -= comparable.to_vector();
+            acc_d -= diff.to_vector();
         }
         n_comparable += acc_c.as_slice().iter().map(|&x| x as usize).sum::<usize>();
         n_diff += acc_d.as_slice().iter().map(|&x| x as usize).sum::<usize>();
@@ -102,9 +102,8 @@ pub(crate) fn row_minima_scalar(
         let start = r * (r - 1) / 2;
         let (d, sr) = (&data[start..start + r], s[r]);
         let mut lanes = [f64::INFINITY; 4];
-        let (cd, cs) = (d.chunks_exact(4), s[..r].chunks_exact(4));
-        let (rd, rs) = (cd.remainder(), cs.remainder());
-        for (x, y) in cd.zip(cs) {
+        let ((cd, rd), (cs, rs)) = (d.as_chunks::<4>(), s[..r].as_chunks::<4>());
+        for (x, y) in cd.iter().zip(cs) {
             for l in 0..4 {
                 lanes[l] = lanes[l].min(scale * x[l] - (sr + y[l]));
             }
@@ -260,7 +259,7 @@ fn plane_counts_impl<S: Simd>(simd: S, a: &[u64], b: &[u64], words: usize) -> [[
             ];
             for x in 0..4 {
                 for y in 0..4 {
-                    acc[x * 4 + y] = acc[x * 4 + y] + (av[x] & bv[y]).to_bytes().count_ones();
+                    acc[x * 4 + y] += (av[x] & bv[y]).to_bytes().count_ones();
                 }
             }
             k += l;
@@ -409,7 +408,7 @@ mod tests {
                 let b: Vec<u8> = a
                     .iter()
                     .map(|&x| {
-                        if rng.next() % 4 == 0 {
+                        if rng.next().is_multiple_of(4) {
                             (rng.next() % (n_states as u64 + 2)) as u8
                         } else {
                             x

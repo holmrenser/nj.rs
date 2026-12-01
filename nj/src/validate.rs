@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use crate::alphabet::Alphabet;
+use crate::alphabet::{Alphabet, AlphabetEncoding, DNA, Protein};
 use crate::config::{DEFAULT_MAX_DISTANCE, SequenceObject};
 use crate::error::NJError;
 use crate::event::{LogLevel, NJEvent};
@@ -50,12 +50,10 @@ pub(crate) fn validate_model_options(
                 );
             }
         }
-        SubstitutionModel::Hky => {
-            if opts.kappa.is_none() {
-                return err(
-                    "the 'Hky' model needs its `kappa` (the transition/transversion rate ratio)",
-                );
-            }
+        SubstitutionModel::Hky if opts.kappa.is_none() => {
+            return err(
+                "the 'Hky' model needs its `kappa` (the transition/transversion rate ratio)",
+            );
         }
         _ => {}
     }
@@ -161,18 +159,25 @@ pub(crate) fn detect_alphabet(msa: &[SequenceObject]) -> Alphabet {
     }
 }
 
-/// Warns about all-gap sequences, whose distances are all `0`.
+/// Warns about sequences with no real state (only gaps, `N`/`X` or ambiguity codes), whose
+/// distances are all `0`.
 pub(crate) fn warn_degenerate_sequences(
     msa: &[SequenceObject],
+    alphabet: &Alphabet,
     on_event: Option<&dyn Fn(NJEvent)>,
 ) {
     let Some(cb) = on_event else { return };
+    let is_state = |b: u8| match alphabet {
+        Alphabet::DNA => (DNA::encode(b) as usize) < DNA::N_STATES,
+        Alphabet::Protein => (Protein::encode(b) as usize) < Protein::N_STATES,
+    };
     for s in msa {
-        if !s.sequence.is_empty() && s.sequence.bytes().all(|b| b == b'-') {
+        if !s.sequence.is_empty() && !s.sequence.bytes().any(is_state) {
             cb(NJEvent::Log {
                 level: LogLevel::Warning,
                 message: format!(
-                    "Sequence '{}' contains only gaps; its pairwise distances will be 0.0",
+                    "Sequence '{}' contains only gaps or unknown characters; its pairwise \
+                     distances will be 0.0",
                     s.identifier
                 ),
             });

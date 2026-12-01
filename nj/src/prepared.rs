@@ -180,13 +180,10 @@ mod tests {
 
     #[test]
     fn test_prepared_protein_has_no_planes() {
-        let msa = MSA::<crate::alphabet::Protein>::try_from_pairs(
-            [
-                ("a".to_string(), "ARND".to_string()),
-                ("b".to_string(), "ARNE".to_string()),
-            ]
-            .into_iter(),
-        )
+        let msa = MSA::<crate::alphabet::Protein>::try_from_pairs([
+            ("a".to_string(), "ARND".to_string()),
+            ("b".to_string(), "ARNE".to_string()),
+        ])
         .unwrap();
         let prepared = Prepared::new(&msa);
         assert!(prepared.planes.is_none());

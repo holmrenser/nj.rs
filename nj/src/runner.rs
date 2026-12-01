@@ -37,13 +37,13 @@ where
     {
         let pool = build_thread_pool(num_threads)?;
         Ok(pool
-            .install(|| msa.into_dist_with(model, rates))
+            .install(|| msa.to_dist_with(model, rates))
             .into_result())
     }
     #[cfg(not(feature = "parallel"))]
     {
         let _ = num_threads;
-        Ok(msa.into_dist_with(model, rates).into_result())
+        Ok(msa.to_dist_with(model, rates).into_result())
     }
 }
 
@@ -62,12 +62,12 @@ where
     #[cfg(feature = "parallel")]
     {
         let pool = build_thread_pool(num_threads)?;
-        Ok(pool.install(|| msa.into_dist_with(model, rates)).average())
+        Ok(pool.install(|| msa.to_dist_with(model, rates)).average())
     }
     #[cfg(not(feature = "parallel"))]
     {
         let _ = num_threads;
-        Ok(msa.into_dist_with(model, rates).average())
+        Ok(msa.to_dist_with(model, rates).average())
     }
 }
 
@@ -96,6 +96,7 @@ fn saturation_message(names: &[String], capped: &[(usize, usize)], max_distance:
 /// Runs NJ with model `M` on alphabet `A` and returns an [`NJResult`].
 ///
 /// The distance matrix and mean distance are taken before NJ consumes the matrix.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn run_nj<A, D>(
     msa: MSA<A>,
     model: &D,
@@ -142,10 +143,10 @@ where
     #[cfg(feature = "parallel")]
     let mut dist = {
         let pool = build_thread_pool(num_threads)?;
-        pool.install(|| msa.into_dist_with(model, rates))
+        pool.install(|| msa.to_dist_with(model, rates))
     };
     #[cfg(not(feature = "parallel"))]
-    let mut dist = msa.into_dist_with(model, rates);
+    let mut dist = msa.to_dist_with(model, rates);
 
     // Neighbor-joining cannot use infinite distances: cap them (and report) before
     // anything else reads the matrix, so the tree, the returned distance matrix and

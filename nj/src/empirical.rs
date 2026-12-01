@@ -177,7 +177,7 @@ mod tests {
     #[test]
     fn test_distance_matrix_is_symmetric_finite_and_orders_by_divergence() {
         let msa = alignment(8, 500, 2);
-        let d: DistMat = msa.into_dist::<Ml>(RateHet::NONE);
+        let d: DistMat = msa.to_dist::<Ml>(RateHet::NONE);
         let n = 8;
         for i in 0..n {
             assert_eq!(d.get(i, i), 0.0);
@@ -201,13 +201,10 @@ mod tests {
         let a = "ARNDCQEGHILKMFPSTWYVARNDCQEGHIL";
         let b = "ARNDCQEGHILKMFPSTWYAARNDCQEGHIK";
         let msa = |x: &str, y: &str| {
-            MSA::<Protein>::try_from_pairs(
-                [
-                    ("a".to_string(), x.to_string()),
-                    ("b".to_string(), y.to_string()),
-                ]
-                .into_iter(),
-            )
+            MSA::<Protein>::try_from_pairs([
+                ("a".to_string(), x.to_string()),
+                ("b".to_string(), y.to_string()),
+            ])
             .unwrap()
         };
         let base = msa(a, b);

@@ -115,7 +115,7 @@ where
     A::Symbol: Send + Sync,
     D: DistanceModel<A>,
 {
-    let mut dist = msa.bootstrap()?.into_dist_with(model, rates);
+    let mut dist = msa.bootstrap()?.to_dist_with(model, rates);
     let saturated = !dist.cap_non_finite(max_distance).is_empty();
     let tree = dist.neighbor_joining()?;
     let mut splits = HashSet::new();
@@ -126,6 +126,7 @@ where
 /// Runs the replicates on Rayon and sends the results over a channel, so that the caller's
 /// thread merges them and calls `on_event` (which therefore need not be `Sync`).
 #[cfg(feature = "parallel")]
+#[allow(clippy::too_many_arguments)]
 fn bootstrap_clade_counts_parallel<A, D>(
     model: &D,
     msa: &MSA<A>,

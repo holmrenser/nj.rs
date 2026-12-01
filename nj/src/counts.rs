@@ -46,7 +46,7 @@ impl DnaCounts {
     }
 
     /// The table as row-major `f64` (`[a * 4 + b]`), the form the ML solver takes.
-    pub fn to_f64(&self) -> [f64; 16] {
+    pub fn to_f64(self) -> [f64; 16] {
         let mut out = [0.0; 16];
         for a in 0..4 {
             for b in 0..4 {
@@ -138,7 +138,7 @@ impl ProteinCounts {
     }
 
     /// The table as `f64`, the form the solver takes.
-    pub fn to_f64(&self) -> [f64; 400] {
+    pub fn to_f64(self) -> [f64; 400] {
         let mut out = [0.0; 400];
         for (o, &c) in out.iter_mut().zip(&self.f) {
             *o = c as f64;
@@ -174,7 +174,7 @@ mod tests {
         let c = ProteinCounts::from_bytes(&a, &b);
         assert_eq!(c.n_comparable(), 4); // A/A, R/R, N/D, E/E
         assert_eq!(c.f[0], 1);
-        assert_eq!(c.f[1 * 20 + 1], 1);
+        assert_eq!(c.f[20 + 1], 1);
         assert_eq!(c.f[2 * 20 + 3], 1);
         assert_eq!(c.f[6 * 20 + 6], 1);
         assert_eq!(c.to_f64().iter().sum::<f64>(), 4.0);

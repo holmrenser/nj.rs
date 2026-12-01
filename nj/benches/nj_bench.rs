@@ -26,7 +26,7 @@ impl XorShift {
 
 /// Builds `n` random DNA sequences of length `len` with a fixed seed.
 fn synthetic_dna(n: usize, len: usize) -> Vec<SequenceObject> {
-    const BASES: [u8; 4] = [b'A', b'C', b'G', b'T'];
+    const BASES: [u8; 4] = *b"ACGT";
     let mut rng = XorShift(0x9E3779B97F4A7C15);
     (0..n)
         .map(|i| {

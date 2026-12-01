@@ -211,8 +211,8 @@ pub(crate) fn empirical_gtr_distance(table: &[[f64; 4]; 4], het: RateHet) -> f64
     // The bases that occur in the pair, and the problem on them: all on the stack.
     let mut kept = [0usize; 4];
     let mut k = 0;
-    for a in 0..4 {
-        if pi[a] > 0.0 {
+    for (a, &p) in pi.iter().enumerate() {
+        if p > 0.0 {
             kept[k] = a;
             k += 1;
         }
@@ -266,7 +266,7 @@ pub(crate) fn empirical_gtr_distance(table: &[[f64; 4]; 4], het: RateHet) -> f64
     let mut d = 0.0;
     for (e, &lambda) in eigenvalues[..m].iter().enumerate() {
         let lambda = (lambda - p_inv) / (1.0 - p_inv);
-        if !(lambda > 1e-9) {
+        if lambda.is_nan() || lambda <= 1e-9 {
             return f64::INFINITY;
         }
         // The eigenvector of S is H applied to (0, y_e); its columns 1.. are δ_{i,j+1} − β u_i u_{j+1}.
@@ -312,8 +312,8 @@ fn empirical_gtr_distance_full_jacobi(table: &[[f64; 4]; 4], het: RateHet) -> f6
     // The bases that occur in the pair, and the 4×4 problem on them: all on the stack.
     let mut kept = [0usize; 4];
     let mut k = 0;
-    for a in 0..4 {
-        if pi[a] > 0.0 {
+    for (a, &p) in pi.iter().enumerate() {
+        if p > 0.0 {
             kept[k] = a;
             k += 1;
         }
@@ -332,7 +332,7 @@ fn empirical_gtr_distance_full_jacobi(table: &[[f64; 4]; 4], het: RateHet) -> f6
     let mut d = 0.0;
     for (m, &lambda) in eigenvalues[..k].iter().enumerate() {
         let lambda = (lambda - p_inv) / (1.0 - p_inv);
-        if !(lambda > 1e-9) {
+        if lambda.is_nan() || lambda <= 1e-9 {
             return f64::INFINITY;
         }
         let weight: f64 = kept
@@ -436,7 +436,7 @@ mod tests {
                 })
                 .sum()
         };
-        let d = m.into_dist_with(&gtr, RateHet::NONE);
+        let d = m.to_dist_with(&gtr, RateHet::NONE);
         let m = skewed_alignment(n, len, 11);
         for i in 0..n {
             for j in 0..i {
@@ -465,7 +465,7 @@ mod tests {
     fn test_equal_rates_and_frequencies_match_jukes_cantor() {
         let m = skewed_alignment(5, 400, 12);
         let gtr = Gtr::new(&[1.0; 6], &[0.25; 4]).unwrap();
-        let d = m.into_dist_with(&gtr, RateHet::NONE);
+        let d = m.to_dist_with(&gtr, RateHet::NONE);
         let m = skewed_alignment(5, 400, 12);
         for i in 0..5 {
             for j in 0..i {
@@ -642,7 +642,7 @@ mod tests {
         let gtr = Gtr::new(&[1.0, 4.0, 0.8, 1.2, 3.5, 1.0], &[0.3, 0.2, 0.2, 0.3]).unwrap();
         let dist = |x: &str, y: &str| {
             let m = msa(&[x, y]);
-            m.into_dist_with(&gtr, RateHet::NONE).get(1, 0)
+            m.to_dist_with(&gtr, RateHet::NONE).get(1, 0)
         };
         let base = dist(a, b);
         assert!(base > 0.0 && base.is_finite());
@@ -913,9 +913,9 @@ mod tests {
         let (n, len) = (5, 40_000);
         let m = skewed_alignment(n, len, 21);
         let ml_model = Gtr::from_alignment(&[1.0; 6], None, &m).unwrap();
-        let ml = m.into_dist_with(&ml_model, RateHet::NONE);
+        let ml = m.to_dist_with(&ml_model, RateHet::NONE);
         let m = skewed_alignment(n, len, 21);
-        let emp = m.into_dist::<EmpiricalGtr>(RateHet::NONE);
+        let emp = m.to_dist::<EmpiricalGtr>(RateHet::NONE);
         for i in 1..n {
             for j in 0..i {
                 let (e, l) = (emp.get(i, j), ml.get(i, j));
@@ -933,7 +933,7 @@ mod tests {
         );
         let dist = |x: &str, y: &str| {
             msa(&[x, y])
-                .into_dist::<EmpiricalGtr>(RateHet::NONE)
+                .to_dist::<EmpiricalGtr>(RateHet::NONE)
                 .get(1, 0)
         };
         let base = dist(a, b);

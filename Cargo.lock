@@ -593,7 +593,6 @@ dependencies = [
  "nj",
  "pyo3",
  "serde-pyobject",
- "serde_json",
 ]
 
 [[package]]

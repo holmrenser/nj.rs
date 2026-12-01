@@ -97,13 +97,7 @@ impl Pair<'_> {
     /// (`t` so small that rounding swamps an off-diagonal entry).
     fn eval(&mut self, t: f64) -> Option<Eval> {
         let model = self.model;
-        model.factors(
-            t,
-            self.het.gamma_shape,
-            &mut self.g,
-            &mut self.g1,
-            &mut self.g2,
-        );
+        model.factors(t, self.het.gamma_shape, self.g, self.g1, self.g2);
         let (w, p_inv) = (1.0 - self.het.p_invar, self.het.p_invar);
 
         // Vector path: P, P' and P'' of every entry at once, then the per-entry tail below.
@@ -133,7 +127,7 @@ impl Pair<'_> {
             if a == b {
                 p += p_inv;
             }
-            if !(p > 0.0) {
+            if p.is_nan() || p <= 0.0 {
                 return None;
             }
             self.p_next[j] = p;
@@ -156,7 +150,7 @@ impl Pair<'_> {
 
     /// `ℓ(∞)`: every `P_ab` at its limit, `p_inv·δ_ab + (1 − p_inv)·π_b`.
     fn loglik_at_infinity(&mut self) -> f64 {
-        self.model.limit_factors(&mut self.g);
+        self.model.limit_factors(self.g);
         let (w, p_inv) = (1.0 - self.het.p_invar, self.het.p_invar);
         let pi = self.model.frequencies();
         self.entries

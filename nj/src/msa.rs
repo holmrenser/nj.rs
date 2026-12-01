@@ -11,6 +11,7 @@ use std::collections::HashMap;
 /// A typed multiple sequence alignment (MSA).
 ///
 /// All sequences have the same length; [`push`](MSA::push) rejects a ragged one.
+#[allow(clippy::upper_case_acronyms)]
 pub struct MSA<A: AlphabetEncoding> {
     /// Sequence identifiers in insertion order.
     pub identifiers: Vec<String>,
@@ -153,7 +154,7 @@ impl<A: AlphabetEncoding> MSA<A> {
     /// `MSA::<DNA>`, and protein models (`Poisson`, `PDiff`) for
     /// `MSA::<Protein>`. Pass [`RateHet::NONE`] for the classic, uncorrected models.
     #[cfg(test)]
-    pub fn into_dist<M>(&self, rates: RateHet) -> DistMat
+    pub fn to_dist<M>(&self, rates: RateHet) -> DistMat
     where
         M: ModelCalculation<A> + Send + Sync,
         A: Sync,
@@ -162,9 +163,9 @@ impl<A: AlphabetEncoding> MSA<A> {
         DistMat::from_msa::<M, A>(self, rates)
     }
 
-    /// Like [`into_dist`](MSA::into_dist) for a model given as a value (see
+    /// Like [`to_dist`](MSA::to_dist) for a model given as a value (see
     /// [`DistanceModel`]), e.g. one built from a user-supplied rate matrix.
-    pub fn into_dist_with<D>(&self, model: &D, rates: RateHet) -> DistMat
+    pub fn to_dist_with<D>(&self, model: &D, rates: RateHet) -> DistMat
     where
         D: DistanceModel<A> + ?Sized,
         A: Sync,
@@ -382,22 +383,22 @@ mod tests {
     }
 
     #[test]
-    fn test_msa_into_dist_dna() {
+    fn test_msa_to_dist_dna() {
         let mut msa = MSA::<DNA>::new();
         msa.push("seq1".into(), "ACGT".into()).unwrap();
         msa.push("seq2".into(), "AGGT".into()).unwrap();
-        let dist_mat = msa.into_dist::<crate::models::PDiff>(crate::models::RateHet::NONE);
+        let dist_mat = msa.to_dist::<crate::models::PDiff>(crate::models::RateHet::NONE);
         assert_eq!(dist_mat.names.len(), 2);
     }
 
     #[test]
-    fn test_msa_into_dist_protein() {
+    fn test_msa_to_dist_protein() {
         let mut msa = MSA::<Protein>::new();
         msa.push("prot1".into(), "ACDEFGHIKLMNPQRSTVWY".into())
             .unwrap();
         msa.push("prot2".into(), "ACDEFGHIKLMNPQRSTVWY".into())
             .unwrap();
-        let dist_mat = msa.into_dist::<crate::models::PDiff>(crate::models::RateHet::NONE);
+        let dist_mat = msa.to_dist::<crate::models::PDiff>(crate::models::RateHet::NONE);
         assert_eq!(dist_mat.names.len(), 2);
     }
 }

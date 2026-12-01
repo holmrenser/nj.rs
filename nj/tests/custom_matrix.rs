@@ -107,9 +107,9 @@ fn average_distance_and_distance_matrix_agree() {
     let m = distance_matrix(conf.clone()).unwrap().matrix;
     let mean = average_distance(conf).unwrap();
     let mut sum = 0.0;
-    for i in 0..6 {
-        for j in 0..i {
-            sum += m[i][j];
+    for (i, row) in m.iter().enumerate() {
+        for &d in &row[..i] {
+            sum += d;
         }
     }
     assert!((mean - sum / 15.0).abs() < 1e-12);
@@ -171,10 +171,7 @@ fn malformed_matrices_are_rejected_with_a_reason() {
             matches!(&err, NJError::InvalidModelOptions { reason } if !reason.is_empty()),
             "{why}: {err:?}"
         );
-        assert!(
-            err.to_string().contains("Invalid model options"),
-            "{why}"
-        );
+        assert!(err.to_string().contains("Invalid model options"), "{why}");
     }
 }
 

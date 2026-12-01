@@ -23,10 +23,16 @@ single version, bumped together via `make bump-{patch,minor,major}`.
   write `..Default::default()`. `SubstitutionModel` and `Alphabet` are re-exported at the
   crate root.
 - [`docs/models.md`](docs/models.md) describes every model.
+- The Python package ships a `py.typed` marker, so type checkers use its annotations.
 
 ### Fixed
 - Saturated pairs no longer produce `NaN`/`inf` branch lengths: they are capped at
   `max_distance` with a warning event, also in bootstrap replicates.
+- The warning for all-gap sequences now also covers sequences of only `N`, `X` or ambiguity
+  codes, whose distances are likewise all 0.
+- TypeScript types: every config field except `msa` is optional (as at run time; JS callers can
+  now also omit `n_bootstrap_samples` and `substitution_model`), and the optional `NJResult`
+  fields are typed as absent rather than `null`.
 
 ### Changed
 - **Smaller public API.** Everything is exported from the crate root (`nj`, `distance_matrix`,
@@ -41,8 +47,8 @@ single version, bumped together via `make bump-{patch,minor,major}`.
 - **Faster:** neighbor-joining about 60× (n = 1000: 1.3 s → 20 ms), DNA distances 10–40×
   (bit-plane pair counts), protein distances about 6×. The `Q` criterion is now
   `(m−2)·d − (S_i + S_j)`, which can change which of two pairs tied to within rounding joins first.
-- SIMD kernels run on stable Rust (`fearless_simd`, instruction set chosen at run time); the
-  `simd` feature is a no-op. Minimum supported Rust version: 1.89.
+- SIMD kernels run on stable Rust (`fearless_simd`, instruction set chosen at run time). The
+  `simd` feature is removed. Minimum supported Rust version: 1.89.
 
 ## [0.0.26] - 2026-11-20
 

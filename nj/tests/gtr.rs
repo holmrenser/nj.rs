@@ -216,7 +216,8 @@ fn parameters_are_required_for_gtr_and_only_then() {
 #[test]
 fn malformed_parameters_are_rejected_with_a_reason() {
     let msa = family(4);
-    let cases: [(&[f64], Option<&[f64]>, &str); 6] = [
+    type Case<'a> = (&'a [f64], Option<&'a [f64]>, &'a str);
+    let cases: [Case; 6] = [
         (&[1.0, 2.0, 3.0], None, "6 exchangeabilities"),
         (&HKY, Some(&[0.5, 0.5]), "4 base frequencies"),
         (&HKY, Some(&[0.5, 0.5, 0.0, 0.0]), "frequencies"),

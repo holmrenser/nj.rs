@@ -85,13 +85,13 @@ pub fn nj(conf: NJConfig, on_event: Option<Box<dyn Fn(NJEvent)>>) -> Result<NJRe
             n_sites,
         });
     }
-    warn_degenerate_sequences(&conf.msa, cb);
     let alphabet = conf.alphabet.unwrap_or_else(|| detect_alphabet(&conf.msa));
     if let Some(cb) = cb {
         cb(NJEvent::AlphabetDetected {
             alphabet: alphabet.clone(),
         });
     }
+    warn_degenerate_sequences(&conf.msa, &alphabet, cb);
     let rates = validate_rate_params(conf.gamma_shape, conf.p_invar)?;
     let max_distance = validate_max_distance(conf.max_distance)?;
     let model = conf.substitution_model;
@@ -418,6 +418,21 @@ mod tests {
 
     #[test]
     fn test_all_gap_sequence_emits_warning() {
+        for (seq, other) in [("----", "ACGA"), ("NN-N", "ACGA"), ("XX-X", "MKLV")] {
+            let collected = warnings_for(&[("A", seq), ("B", other)]);
+            assert_eq!(collected.len(), 1, "{seq}: expected one warning");
+            assert!(
+                collected[0].contains("only gaps or unknown"),
+                "got {:?}",
+                collected[0]
+            );
+        }
+        // One real base is enough.
+        assert!(warnings_for(&[("A", "NN-A"), ("B", "ACGA")]).is_empty());
+    }
+
+    /// Warning messages emitted by `nj` for the given sequences.
+    fn warnings_for(pairs: &[(&str, &str)]) -> Vec<String> {
         use std::sync::{Arc, Mutex};
         let warnings: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
         let sink = Arc::clone(&warnings);
@@ -430,11 +445,8 @@ mod tests {
                 sink.lock().unwrap().push(message);
             }
         });
-        let conf = nj_conf(&[("A", "----"), ("B", "ACGA")], false, false);
-        let _ = nj(conf, Some(cb)).unwrap();
-        let collected = warnings.lock().unwrap();
-        assert_eq!(collected.len(), 1, "expected exactly one all-gap warning");
-        assert!(collected[0].contains("only gaps"), "got {:?}", collected[0]);
+        let _ = nj(nj_conf(pairs, false, false), Some(cb)).unwrap();
+        warnings.lock().unwrap().clone()
     }
 
     // --- Saturated pairs (max_distance) ---
@@ -671,8 +683,8 @@ mod tests {
             SubstitutionModel::PDiff,
         );
         let result = distance_matrix(conf).unwrap();
-        for i in 0..3 {
-            assert_eq!(result.matrix[i][i], 0.0);
+        for (i, row) in result.matrix.iter().enumerate() {
+            assert_eq!(row[i], 0.0);
         }
     }
 

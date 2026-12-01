@@ -17,41 +17,41 @@ export type DistConfig = {
  */
 msa: Array<SequenceObject>, 
 /**
- * Model used for pairwise distances.
+ * Model used for pairwise distances (default `PDiff`).
  */
-substitution_model: SubstitutionModel, 
+substitution_model?: SubstitutionModel, 
 /**
  * Force the alphabet instead of detecting it.
  */
-alphabet: Alphabet | null, 
+alphabet?: Alphabet, 
 /**
  * Worker thread cap (with the `parallel` feature); `None` uses all cores.
  */
-num_threads: number | null, 
+num_threads?: number, 
 /**
  * Gamma shape `α > 0`; `None` for uniform rates.
  */
-gamma_shape: number | null, 
+gamma_shape?: number, 
 /**
  * Proportion of invariant sites in `[0, 1)`.
  */
-p_invar: number | null, 
+p_invar?: number, 
 /**
  * Rate matrix for [`SubstitutionModel::Custom`] as PAML-layout text.
  */
-matrix: string | null, 
+matrix?: string, 
 /**
  * Exchangeabilities `AC, AG, AT, CG, CT, GT` for [`SubstitutionModel::Gtr`].
  */
-gtr_rates: Array<number> | null, 
+gtr_rates?: Array<number>, 
 /**
  * Base frequencies `A, C, G, T` for `Gtr`, `Hky` and `F84`; pooled from the alignment when `None`.
  */
-base_frequencies: Array<number> | null, 
+base_frequencies?: Array<number>, 
 /**
  * `kappa` for [`SubstitutionModel::Hky`] and [`SubstitutionModel::F84`].
  */
-kappa: number | null, };
+kappa?: number, };
 
 /**
  * Full symmetric distance matrix, as returned by [`crate::distance_matrix()`].
@@ -85,63 +85,63 @@ export type NJConfig = {
  */
 msa: Array<SequenceObject>, 
 /**
- * Bootstrap replicates; `0` disables bootstrapping.
+ * Bootstrap replicates; `0` (the default) disables bootstrapping.
  */
-n_bootstrap_samples: number, 
+n_bootstrap_samples?: number, 
 /**
- * Model used for pairwise distances.
+ * Model used for pairwise distances (default `PDiff`).
  */
-substitution_model: SubstitutionModel, 
+substitution_model?: SubstitutionModel, 
 /**
  * Force the alphabet instead of detecting it.
  */
-alphabet: Alphabet | null, 
+alphabet?: Alphabet, 
 /**
  * Worker thread cap (with the `parallel` feature); `None` uses all cores.
  */
-num_threads: number | null, 
+num_threads?: number, 
 /**
  * Also return the distance matrix in [`NJResult::distance_matrix`].
  */
-return_distance_matrix: boolean, 
+return_distance_matrix?: boolean, 
 /**
  * Also return the mean pairwise distance in [`NJResult::average_distance`].
  */
-return_average_distance: boolean, 
+return_average_distance?: boolean, 
 /**
  * Gamma shape `α > 0`; `None` for uniform rates. Ignored by `PDiff`.
  */
-gamma_shape: number | null, 
+gamma_shape?: number, 
 /**
  * Proportion of invariant sites in `[0, 1)`. Ignored by `PDiff`.
  */
-p_invar: number | null, 
+p_invar?: number, 
 /**
  * Rate matrix for [`SubstitutionModel::Custom`] (required there, rejected elsewhere), as
  * PAML-layout text: the lower triangle of the exchangeabilities by rows, then the
  * frequencies, in the order `ARNDCQEGHILKMFPSTWYV`.
  */
-matrix: string | null, 
+matrix?: string, 
 /**
  * Exchangeabilities `AC, AG, AT, CG, CT, GT` for [`SubstitutionModel::Gtr`] (required
  * there, rejected elsewhere). Only ratios matter.
  */
-gtr_rates: Array<number> | null, 
+gtr_rates?: Array<number>, 
 /**
  * Base frequencies `A, C, G, T` for `Gtr`, `Hky` and `F84`; pooled from the alignment
  * when `None`.
  */
-base_frequencies: Array<number> | null, 
+base_frequencies?: Array<number>, 
 /**
  * `kappa >= 0` for [`SubstitutionModel::Hky`] (transition/transversion rate ratio) and
  * [`SubstitutionModel::F84`] (PAML's `kappa`); required there, rejected elsewhere.
  */
-kappa: number | null, 
+kappa?: number, 
 /**
  * Distance given to saturated pairs, whose estimate is infinite; `None` uses
  * [`DEFAULT_MAX_DISTANCE`]. A warning event reports how many pairs were capped.
  */
-max_distance: number | null, };
+max_distance?: number, };
 
 /**
  * Events fired by the NJ algorithm and passed to the `on_event` callback.
@@ -161,11 +161,11 @@ newick: string,
 /**
  * Present when [`NJConfig::return_distance_matrix`] is set (saturated pairs capped).
  */
-distance_matrix: DistanceResult | null, 
+distance_matrix?: DistanceResult, 
 /**
  * Present when [`NJConfig::return_average_distance`] is set.
  */
-average_distance: number | null, };
+average_distance?: number, };
 
 /**
  * One aligned sequence.

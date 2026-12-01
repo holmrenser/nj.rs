@@ -346,7 +346,7 @@ mod tests {
         // seq0 vs seq1 differ at middle position only
         let seqs: Vec<String> = vec!["ACG".into(), "ATG".into(), "A-G".into()];
         let msa = MSA::<DNA>::from_unnamed_sequences(seqs).unwrap();
-        let mat = msa.into_dist::<PDiff>(RateHet::NONE);
+        let mat = msa.to_dist::<PDiff>(RateHet::NONE);
         // names default Seq0, Seq1, Seq2
         assert_eq!(mat.names, vec!["Seq0", "Seq1", "Seq2"]);
         // seq0 vs seq1: one mismatch across three aligned positions -> 1/3
@@ -363,7 +363,7 @@ mod tests {
         // n_comparable=2, diffs=1 (T vs C at pos 1), so 1/2.
         let seqs: Vec<String> = vec!["AT-".into(), "ACG".into()];
         let msa = MSA::<DNA>::from_unnamed_sequences(seqs).unwrap();
-        let mat = msa.into_dist::<PDiff>(RateHet::NONE);
+        let mat = msa.to_dist::<PDiff>(RateHet::NONE);
 
         assert!((mat.get(0, 1) - (1.0 / 2.0)).abs() < 1e-12);
     }
@@ -373,7 +373,7 @@ mod tests {
         // no non-gap mismatches are counted, so the distance remains 0.0
         let seqs = vec![("X".into(), "A--".into()), ("Y".into(), "--A".into())];
         let msa = MSA::<DNA>::from_iter(seqs);
-        let mat = msa.into_dist::<PDiff>(RateHet::NONE);
+        let mat = msa.to_dist::<PDiff>(RateHet::NONE);
         assert_eq!(mat.names, vec!["X", "Y"]);
         assert!((mat.get(0, 1) - 0.0).abs() < 1e-12);
     }
@@ -521,7 +521,7 @@ mod tests {
         A: AlphabetEncoding + Sync,
         A::Symbol: Send + Sync,
     {
-        let got = msa.into_dist::<M>(rates);
+        let got = msa.to_dist::<M>(rates);
         for i in 0..msa.n_sequences {
             for j in 0..i {
                 let want =

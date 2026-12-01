@@ -44,6 +44,7 @@ pub enum DnaSymbol {
 }
 
 /// The DNA alphabet.
+#[allow(clippy::upper_case_acronyms)]
 pub struct DNA;
 
 impl AlphabetEncoding for DNA {

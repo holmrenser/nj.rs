@@ -413,7 +413,13 @@ mod tests {
         let mut r = Rng(0xD0D0_0002);
         for n in 4..=40 {
             let base: Vec<usize> = (0..n)
-                .map(|i| if r.next() % 3 == 0 && i > 0 { i - 1 } else { i })
+                .map(|i| {
+                    if r.next().is_multiple_of(3) && i > 0 {
+                        i - 1
+                    } else {
+                        i
+                    }
+                })
                 .collect();
             let pos: Vec<f64> = (0..n).map(|_| r.unit() * 4.0).collect();
             assert_matches_reference(
