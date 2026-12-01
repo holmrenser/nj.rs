@@ -8,6 +8,8 @@ single version, bumped together via `make bump-{patch,minor,major}`.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-01
+
 ### Added
 - **Maximum-likelihood DNA distances:** `Gtr` (explicit `gtr_rates`), `Hky` and `F84` (explicit
   `kappa`), with base frequencies pooled from the alignment unless `base_frequencies` is given.

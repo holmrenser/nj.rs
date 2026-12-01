@@ -7,7 +7,7 @@ opt-level = 3
 lto = true
 
 [workspace.package]
-version = "0.0.26"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.89"
 authors = ["Rens Holmer"]
